@@ -327,7 +327,9 @@ class SimpleBot(Bot):
 
         cands = decision["candidates"]
         suggested = [c for c in cands if c["index"] in decision.get("suggested", [])]
-        if suggested and not any(bad(c) for c in suggested):
+        # Forge's AI sometimes aims harm at our own side (Nelly's "suspect, then
+        # goad" on herself): that's a bad pick too when an opponent's target exists.
+        if suggested and not any(bad(c) or owner(c) == you for c in suggested):
             return None  # Forge's pick is fine
         players = {p["name"]: p for p in decision["state"]["players"]}
         # Same kind of target Forge picked (a creature, a player...), an opponent's, not a bad one.

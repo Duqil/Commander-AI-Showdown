@@ -621,6 +621,11 @@ def is_harmful(decision: Decision) -> bool:
         if "YouCtrl" in params.get("ValidTgts", "") and "OppCtrl" not in params.get("ValidTgts", ""):
             return False  # only your own: a blink or a bounce for value (Ephemerate, Cloudshift)
         return params.get("Origin", "") == "Battlefield"       # exile or bounce from play
+    # An ability Forge has no clear name for, followed by a harmful one:
+    # "suspect target creature. Then goad all suspected creatures" (Nelly Borca)
+    # is AlterAttribute, then Goad. What comes next tells what it's for.
+    if any(sub in HARMFUL_APIS for sub in decision.get("sub_apis", [])):
+        return True
     # Who may be targeted says a lot: "creature you control" is almost always
     # a gift (Hunter's Insight: "Creature.YouCtrl"), "opponent's creature" a threat.
     valid = params.get("ValidTgts", "")
