@@ -121,6 +121,23 @@ grew past his bad-block fear and he fed the leader's blockers. This input is
 the two together, so he can learn that case on its own. Staying home or
 attacking elsewhere stay open, nothing is banned.
 
+**Each attack is judged on its own (2026-11-30).** Bad-block attacks came
+back anyway (113 to 168 per 400 test games). A study of Prime after c28
+showed all of them went at the leader and most came from 0- or 1-power
+creatures. The reason was the reward, not a missing input: every attack
+choice of a turn shared the whole turn's damage, so a 0-power creature sent
+at the leader was praised for what its teammates did, and losing it cost
+nothing. Now an attack choice earns only its own creature's combat damage
+(read from Forge's log: `combat_hits` in `damage.py`) and its knockouts, and
+pays `CREATURE_LOST` (-0.015) per point of value if the creature dies
+(`reward.creature_value`: the biggest of 1, mana value, half of power plus
+toughness, and damage dealt lately, so a pinging 0/1 token counts for a lot).
+A creature lost some other way on our own turn, like our own board wipe,
+charges that turn's other choices. Staying home earns nothing and loses
+nothing. Attack choices have their own running average (`attack_bonus_baseline`),
+since one creature's damage is a smaller number than a whole turn's. No new
+inputs: the brain already sees power, blockers and value.
+
 The starting pulls are mild on purpose, so the Boys think about blocks
 without getting scared of attacking. Besides power and toughness, flying/reach
 and deathtouch are read from the cards' keyword lines (`threat.has_keyword`);

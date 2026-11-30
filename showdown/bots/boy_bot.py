@@ -27,7 +27,8 @@ from showdown.bots.base import Bot, Decision
 from showdown.boys import modes, critic, explain, features, threat
 from showdown.boys.brain import Step
 from showdown.boys.reward import (BROKE_A_DEAL, OFFER_DECLINED, OFFER_MADE, PARTNER_BROKE_MY_DEAL,
-                                  damage_weight, game_reward, mulligan_bonus, turn_bonus)
+                                  attack_bonus, creature_value, damage_weight, game_reward,
+                                  mulligan_bonus, turn_bonus)
 from showdown.boys.storage import load_brain, save_brain
 
 HAND_LIMIT = 7  # maximum hand size at the end of your turn
@@ -65,6 +66,12 @@ class BoyBot(Bot):
         # What happened on each of our own turns:
         #   {turn: [damage to opponents, knockouts, cards drawn, cards discarded to hand size]}
         self.turn_effects: dict[int, list[float]] = {}
+        # For judging each attack on its own (reward.py, "Attacks are judged one creature at a time"):
+        self.combat_hits: dict[tuple[int, int, str], int] = {}  # (turn, creature id, opponent) -> damage
+        self.knocked_out: dict[int, set[str]] = {}               # turn -> opponents who went out on it
+        self.lost: dict[int, dict[int, float]] = {}              # turn -> {my creature id: value} that died
+        self.attacked: dict[int, set[int]] = {}                  # turn -> ids of my creatures that attacked
+        self.hit_weights: dict[int, dict[str, float]] = {}       # turn -> damage weight per opponent
         self.accepted: dict[int, Step] = {}  # deal id -> the "accept" choice that made the deal
         self.offer_steps: list[Step] = []    # the two choices behind the offer we just made
         self.offered: dict[int, Step] = {}   # deal id -> the "which deal" choice of an offer that was accepted
@@ -80,6 +87,10 @@ class BoyBot(Bot):
         """
         prev = self.last_state
         self.last_state = state
+        for p in state.get("players", []):
+            if p["name"] == state.get("you"):
+                for turn, cid, target, n in p.get("combat_hits", []):
+                    self.combat_hits[(turn, cid, target)] = n  # seen again on later decisions: same entry
         # .get(): during mulligans there is no active player or turn yet.
         if prev is None or prev.get("active_player") != prev.get("you"):
             return
@@ -92,6 +103,7 @@ class BoyBot(Bot):
                 continue
             if p["name"] == me:
                 self._observe_cards(old, p, effects, turn_ended=state.get("turn") != prev.get("turn"))
+                self._observe_losses(old, p, prev.get("turn", 0))
                 continue
             # Damage to a big threat counts more (reward.damage_weight).
             lost = max(0, old.get("life", 0) - p.get("life", 0))
@@ -99,6 +111,18 @@ class BoyBot(Bot):
                 effects[0] += lost * damage_weight(threat.threat_rank(prev, p["name"]))
             if p.get("lost"):
                 effects[1] += 1
+                self.knocked_out.setdefault(prev.get("turn", 0), set()).add(p["name"])
+
+    def _observe_losses(self, old: dict, new: dict, turn: int) -> None:
+        """My creatures that died since my last decision (on my own turn)."""
+        if "battlefield" not in new:
+            return  # the final table may not list cards: nothing to compare
+        now = {c.get("id") for c in new["battlefield"]}
+        gone_to = {c.get("id") for zone in ("graveyard", "exile") for c in new.get(zone, [])}
+        for card in threat.creatures(old):
+            cid = card.get("id")
+            if cid not in now and (cid in gone_to or card.get("token")):  # not just bounced to hand
+                self.lost.setdefault(turn, {})[cid] = creature_value(card)
 
     @staticmethod
     def _observe_cards(old: dict, new: dict, effects: list[int], turn_ended: bool) -> None:
@@ -205,8 +229,15 @@ class BoyBot(Bot):
             labels = [f"{attacker.get('name', '?')} stays home" if t is None else
                       f"{attacker.get('name', '?')} at {names.get(t, '?')}" for t in targets]
             target = targets[self._pick("attack", option_features, labels)]
+            step = self.steps[-1]
+            step.attacker = attacker["id"]  # this choice is judged by this creature alone (game_over)
             if target is not None:
                 attacks[str(attacker["id"])] = target
+                self.attacked.setdefault(step.turn, set()).add(attacker["id"])
+        state = decision["state"]
+        self.hit_weights[state.get("turn", 0)] = {
+            p["name"]: damage_weight(threat.threat_rank(state, p["name"]))
+            for p in state.get("players", []) if p["name"] != state.get("you") and not p.get("lost")}
         return attacks
 
     # --- deals -------------------------------------------------------------------------
@@ -280,6 +311,19 @@ class BoyBot(Bot):
 
     # --- after the game -------------------------------------------------------------
 
+    def _attack_bonus(self, step: Step) -> float:
+        """One attack choice: what that creature dealt, who it finished, and whether it died."""
+        if step.attacker not in self.attacked.get(step.turn, set()):
+            return 0.0  # stayed home: nothing gained, nothing lost
+        weights = self.hit_weights.get(step.turn, {})
+        damage, hit = 0.0, set()
+        for (turn, cid, target), n in self.combat_hits.items():
+            if turn == step.turn and cid == step.attacker:
+                damage += n * weights.get(target, 1.0)
+                hit.add(target)
+        knockouts = len(hit & self.knocked_out.get(step.turn, set()))
+        return attack_bonus(damage, knockouts, self.lost.get(step.turn, {}).get(step.attacker, 0.0))
+
     def game_over(self, result: dict, player: str) -> None:
         players = result.get("players", [])
         opponents = [p for p in players if p["name"] != player]
@@ -299,8 +343,14 @@ class BoyBot(Bot):
         for step in self.steps:
             if step.pregame:
                 continue  # mulligans got their bonus when they were made
+            if step.attacker is not None:
+                step.bonus = self._attack_bonus(step) + step.deal_bonus
+                continue
             damage, knockouts, drawn, discarded = self.turn_effects.get(step.turn, (0, 0, 0, 0))
-            step.bonus = turn_bonus(damage, knockouts, drawn, discarded) + step.deal_bonus
+            # Creatures that died on my turn without attacking (my own wipe, a sacrifice...).
+            attacked = self.attacked.get(step.turn, set())
+            lost = sum(v for cid, v in self.lost.get(step.turn, {}).items() if cid not in attacked)
+            step.bonus = turn_bonus(damage, knockouts, drawn, discarded, lost) + step.deal_bonus
         damage = sum(e[0] for e in self.turn_effects.values())
         knockouts = sum(e[1] for e in self.turn_effects.values())
 
@@ -318,3 +368,4 @@ class BoyBot(Bot):
         self.accepted = {}
         self.offer_steps = []
         self.offered = {}
+        self.combat_hits, self.knocked_out, self.lost, self.attacked, self.hit_weights = {}, {}, {}, {}, {}

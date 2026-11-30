@@ -14,7 +14,7 @@ from unittest import mock
 from showdown.bots.boy_bot import BoyBot
 from showdown.boys import combat, critic, features, storage, threat
 from showdown.boys.brain import Brain
-from showdown.boys.reward import game_reward, turn_bonus
+from showdown.boys.reward import CREATURE_LOST, creature_value, game_reward, turn_bonus
 
 
 def creature(cid, power, toughness=None, tapped=False, **extra):
@@ -673,6 +673,62 @@ class BoyBotTest(unittest.TestCase):
         # D the middle one of three (5 x 1.0). Hitting the leader B would count x1.5.
         self.assertEqual(bot.result["damage"], 7)
         self.assertEqual(bot.result["knockouts"], 1)
+
+    def test_each_attack_gets_only_its_own_damage(self):
+        """A creature that dealt nothing isn't praised for its teammate's damage,
+        and one that died pays for it (reward.py, "Attacks are judged one creature at a time")."""
+        bot = BoyBot("tester", learn=False, seed=1)
+        before = table()
+        bot.declare_attackers(attack_decision(before))
+        bot.attacked[5] = {1, 2}                  # say both attacked
+        after = table(active="2-B")
+        after["turn"] = 6
+        after["players"][1]["life"] = 37          # creature 1 hit the leader B for 3
+        mine = after["players"][0]
+        mine["battlefield"] = [creature(1, 3)]    # creature 2 (a 2/2 for 2) died...
+        mine["graveyard"] = [creature(2, 2)]      # ...into the graveyard
+        mine["combat_hits"] = [[5, 1, "2-B", 3]]
+        bot.choose_play({"state": after, "options": []})
+        steps = list(bot.steps)
+        bot.game_over({"winner": "2-B", "players": after["players"]}, "1-A")
+        by_attacker = {s.attacker: s.bonus for s in steps if s.attacker is not None}
+        self.assertAlmostEqual(by_attacker[1], 3 * 1.5 * 0.01)  # its own damage, x1.5 at the leader
+        self.assertAlmostEqual(by_attacker[2], 2 * CREATURE_LOST)  # nothing dealt, lost a 2-mana creature
+
+    def test_staying_home_earns_nothing(self):
+        bot = BoyBot("tester", learn=False, seed=1)
+        bot.choose_play({"state": table(), "options": []})
+        bot.declare_attackers(attack_decision())
+        bot.attacked[5] = set()                   # say nobody attacked
+        after = table(active="2-B")
+        after["turn"] = 6
+        after["players"][1]["life"] = 30          # damage from elsewhere (a burn spell)
+        bot.choose_play({"state": after, "options": []})
+        steps = list(bot.steps)
+        bot.game_over({"winner": "2-B", "players": after["players"]}, "1-A")
+        attacks = [s for s in steps if s.attacker is not None]
+        self.assertEqual(len(attacks), 2)
+        self.assertTrue(all(s.bonus == 0.0 for s in attacks))
+        self.assertAlmostEqual(steps[0].bonus, 10 * 1.5 * 0.01)  # the play choice still shares the turn's damage
+
+    def test_creature_lost_without_attacking_charges_the_turn(self):
+        """My own board wipe on my turn: the turn's other choices pay. A bounced creature costs nothing."""
+        bot = BoyBot("tester", learn=False, seed=1)
+        bot.choose_play({"state": table(), "options": []})
+        after = table(active="2-B")
+        after["turn"] = 6
+        after["players"][0]["battlefield"] = []
+        after["players"][0]["graveyard"] = [creature(1, 3)]  # creature 2 went back to hand
+        bot.choose_play({"state": after, "options": []})
+        steps = list(bot.steps)
+        bot.game_over({"winner": "2-B", "players": after["players"]}, "1-A")
+        self.assertAlmostEqual(steps[0].bonus, 3 * CREATURE_LOST)  # a 3/3 for 2: value 3
+
+    def test_creature_value(self):
+        self.assertEqual(creature_value({"cmc": 0, "power": 0, "toughness": 1}), 1)  # a 0/1 token
+        self.assertEqual(creature_value({"cmc": 0, "power": 0, "toughness": 1, "recent_damage": 6}), 6)  # a pinger
+        self.assertEqual(creature_value({"cmc": 6, "power": 4, "toughness": 4}), 6)
+        self.assertEqual(creature_value({"cmc": 1, "power": 5, "toughness": 5}), 5)
 
     def test_cards_drawn_and_discarded(self):
         bot = BoyBot("tester", learn=False, seed=1)
