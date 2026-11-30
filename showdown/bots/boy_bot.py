@@ -119,10 +119,12 @@ class BoyBot(Bot):
             return  # the final table may not list cards: nothing to compare
         now = {c.get("id") for c in new["battlefield"]}
         gone_to = {c.get("id") for zone in ("graveyard", "exile") for c in new.get(zone, [])}
-        for card in threat.creatures(old):
+        mine = threat.creatures(old)
+        for card in mine:
             cid = card.get("id")
             if cid not in now and (cid in gone_to or card.get("token")):  # not just bounced to hand
-                self.lost.setdefault(turn, {})[cid] = creature_value(card)
+                copies = [c for c in mine if c.get("name") == card.get("name")]  # identical cards, same worth
+                self.lost.setdefault(turn, {})[cid] = creature_value(card, copies)
 
     @staticmethod
     def _observe_cards(old: dict, new: dict, effects: list[int], turn_ended: bool) -> None:

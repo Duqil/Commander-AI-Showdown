@@ -131,7 +131,8 @@ nothing. Now an attack choice earns only its own creature's combat damage
 (read from Forge's log: `combat_hits` in `damage.py`) and its knockouts, and
 pays `CREATURE_LOST` (-0.015) per point of value if the creature dies
 (`reward.creature_value`: the biggest of 1, mana value, half of power plus
-toughness, and damage dealt lately, so a pinging 0/1 token counts for a lot).
+toughness, and damage dealt lately, so a pinging 0/1 token counts for a lot;
+copies of the same card share the average, so identical tokens are worth the same).
 A creature lost some other way on our own turn, like our own board wipe,
 charges that turn's other choices. Staying home earns nothing and loses
 nothing. Attack choices have their own running average (`attack_bonus_baseline`),

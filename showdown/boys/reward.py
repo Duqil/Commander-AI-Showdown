@@ -44,7 +44,10 @@ Losing a creature costs something too: CREATURE_LOST per point of its value.
 Your creatures block, deal damage and fuel spells, so a board is worth keeping.
 A creature's value is the biggest of: 1, its mana value, half its power plus
 toughness, and the damage it dealt lately (a 0/1 token that pings the table
-every turn is worth a lot more than it looks). A creature that dies attacking
+every turn is worth a lot more than it looks). Copies of the same card are
+worth the same: "damage dealt lately" is the average over all my creatures
+with that name, so a new Wizard token is worth as much as one that has been
+pinging for three turns. A creature that dies attacking
 charges that attack; one that dies some other way on your own turn (your own
 board wipe, a sacrifice) charges that turn's choices. Creatures lost on other
 players' turns aren't charged: blocks are still Forge's choice.
@@ -139,10 +142,15 @@ OFFER_DECLINED = -0.05
 CREATURE_LOST = -0.015
 
 
-def creature_value(card: dict) -> float:
-    """How much a creature is worth keeping, in "mana" (see the notes above)."""
+def creature_value(card: dict, copies: list[dict] | None = None) -> float:
+    """How much a creature is worth keeping, in "mana" (see the notes above).
+
+    ``copies``: my creatures with the same name (this one included). Their
+    average recent damage counts, so identical cards are worth the same."""
     body = (card.get("power", 0) + card.get("toughness", 0)) / 2
-    return float(max(1, card.get("cmc", 0), body, card.get("recent_damage", 0)))
+    same = copies or [card]
+    damage = sum(c.get("recent_damage", 0) for c in same) / len(same)
+    return float(max(1, card.get("cmc", 0), body, damage))
 
 
 def turn_bonus(damage: int, knockouts: int, drawn: int = 0, discarded: int = 0,

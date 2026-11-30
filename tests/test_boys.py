@@ -729,6 +729,11 @@ class BoyBotTest(unittest.TestCase):
         self.assertEqual(creature_value({"cmc": 0, "power": 0, "toughness": 1, "recent_damage": 6}), 6)  # a pinger
         self.assertEqual(creature_value({"cmc": 6, "power": 4, "toughness": 4}), 6)
         self.assertEqual(creature_value({"cmc": 1, "power": 5, "toughness": 5}), 5)
+        # Two identical Wizard tokens: the new one is worth as much as the old pinger.
+        old = {"name": "Wizard", "cmc": 0, "power": 0, "toughness": 1, "recent_damage": 8}
+        new = {"name": "Wizard", "cmc": 0, "power": 0, "toughness": 1, "recent_damage": 0}
+        self.assertEqual(creature_value(new, [old, new]), creature_value(old, [old, new]))
+        self.assertEqual(creature_value(new, [old, new]), 4)
 
     def test_cards_drawn_and_discarded(self):
         bot = BoyBot("tester", learn=False, seed=1)
