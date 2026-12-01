@@ -164,6 +164,9 @@ def play(
             if msg.get("error"):
                 # A broken game isn't a real draw: nobody should learn from it.
                 raise ForgeGameError(f"{msg['error']} (see the Forge log file)")
+            # The last combat (often the winning blow) happened after the last
+            # decision: write it into the final table too, for the Boys' rewards.
+            damage.annotate({"turn": damage.turn, "players": msg.get("players", [])})
             for player_name, bot in bots_by_name.items():
                 bot.game_over(msg, player_name)  # learning bots learn here
             return GameResult(

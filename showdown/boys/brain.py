@@ -188,6 +188,7 @@ class Step:
     pregame: bool = False  # made before turn 1 (mulligans): its bonus isn't a turn's bonus
     deal_bonus: float = 0.0  # politics penalties (reward.py), added on top of the turn bonus
     situation: dict[str, float] | None = None  # what the critic looks at (critic.situation)
+    attacker: int | None = None  # attack choices: the card id of the creature (its bonus is its own: reward.py)
 
 
 @dataclass
@@ -198,6 +199,7 @@ class Brain:
     baseline: float = 0.0           # running average reward (kept for reports)
     critic: dict[str, float] = field(default_factory=dict)  # expected-reward weights (critic.py)
     bonus_baseline: float = 0.0     # running average turn bonus per choice
+    attack_bonus_baseline: float = 0.0  # the same for attack choices (they get their own creature's bonus)
     games: int = 0                  # games learned from
     learning_rate: float = 0.1
     # While training, the share of decisions where SimpleBot's pick ("simple_prior")
@@ -253,10 +255,17 @@ class Brain:
             advantages = [max(-2.0, min(2.0, reward - critic.expected(self.critic, sit)))
                           for sit in situations]
             # Each choice also gets its own turn's bonus, compared with the usual bonus.
-            bonuses = [s.bonus for s in steps if not s.pregame]
+            # Attack choices are compared with the usual *attack* bonus: they
+            # get only their own creature's damage, a smaller number than a
+            # whole turn's (reward.py, "Attacks are judged one creature at a time").
+            bonuses = [s.bonus for s in steps if not s.pregame and s.attacker is None]
             mean_bonus = sum(bonuses) / len(bonuses) if bonuses else 0.0
             if self.bonus_baseline == 0.0:
                 self.bonus_baseline = mean_bonus  # first game with turn bonuses
+            attack_bonuses = [s.bonus for s in steps if s.attacker is not None]
+            mean_attack = sum(attack_bonuses) / len(attack_bonuses) if attack_bonuses else 0.0
+            if self.attack_bonus_baseline == 0.0 and attack_bonuses:
+                self.attack_bonus_baseline = mean_attack  # first game with per-creature attack bonuses
             # Spread the update over the game, per kind of decision: a long game
             # (hundreds of priority choices) shouldn't count for more, and the
             # few attack choices shouldn't drown in all the priority choices.
@@ -269,7 +278,8 @@ class Brain:
                     continue  # no real choice, nothing to learn
                 # Turn choices are compared with the usual turn bonus. Mulligans
                 # have no turn, so only their own bonus (cards lost) counts.
-                usual = 0.0 if step.pregame else self.bonus_baseline
+                usual = (0.0 if step.pregame else
+                         self.attack_bonus_baseline if step.attacker is not None else self.bonus_baseline)
                 step_advantage = max(-2.0, min(2.0, advantage + step.bonus - usual))
                 rate = (self.learning_rate * KIND_RATE.get(step.kind, 1.0) * step_advantage
                         / math.sqrt(per_kind[step.kind]))
@@ -296,6 +306,8 @@ class Brain:
             # Move the baseline 5% of the way towards this reward.
             self.baseline += 0.05 * (reward - self.baseline)
             self.bonus_baseline += 0.05 * (mean_bonus - self.bonus_baseline)
+            if attack_bonuses:
+                self.attack_bonus_baseline += 0.05 * (mean_attack - self.attack_bonus_baseline)
             self.games += 1
             return sum(advantages) / len(advantages) if advantages else 0.0
 
@@ -308,6 +320,7 @@ class Brain:
                 "games": self.games,
                 "baseline": round(self.baseline, 4),
                 "bonus_baseline": round(self.bonus_baseline, 4),
+                "attack_bonus_baseline": round(self.attack_bonus_baseline, 4),
                 "learning_rate": self.learning_rate,
                 "temperature": self.temperature,
                 "hint_dropout": self.hint_dropout,
@@ -342,6 +355,7 @@ class Brain:
             baseline=data.get("baseline", 0.0),
             critic=dict(data.get("critic", {})),
             bonus_baseline=data.get("bonus_baseline", 0.0),
+            attack_bonus_baseline=data.get("attack_bonus_baseline", 0.0),
             games=data.get("games", 0),
             learning_rate=data.get("learning_rate", 0.1),
             temperature=data.get("temperature", 1.0),

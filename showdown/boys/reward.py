@@ -27,6 +27,31 @@ The turn bonus only goes to the choices made in that turn. So a good attack
 gets credit right away, instead of waiting to see whether the whole game was
 won. That gives the brain a much clearer signal about attacks and targets.
 
+Attacks are judged one creature at a time (2026-11-30). Before, every attack
+choice of a turn shared that whole turn's damage, so a 0-power creature sent
+at the leader was praised for the damage its teammates did, and the Boys kept
+throwing small creatures into blockers that killed them. Now each attack
+choice gets only:
+
+    the combat damage that creature dealt to players     (times 0.5 to 1.5, as above)
+    a knockout, if that creature hit the player who went out that turn
+    minus its value, if it died that turn                (CREATURE_LOST, below)
+
+Staying home earns nothing and loses nothing. Other choices (spells, abilities,
+targets) still share the whole turn's bonus, as before.
+
+Losing a creature costs something too: CREATURE_LOST per point of its value.
+Your creatures block, deal damage and fuel spells, so a board is worth keeping.
+A creature's value is the biggest of: 1, its mana value, half its power plus
+toughness, and the damage it dealt lately (a 0/1 token that pings the table
+every turn is worth a lot more than it looks). Copies of the same card are
+worth the same: "damage dealt lately" is the average over all my creatures
+with that name, so a new Wizard token is worth as much as one that has been
+pinging for three turns. A creature that dies attacking
+charges that attack; one that dies some other way on your own turn (your own
+board wipe, a sacrifice) charges that turn's choices. Creatures lost on other
+players' turns aren't charged: blocks are still Forge's choice.
+
 Politics (deals) have their own small penalties, see "Politics" below.
 
 This is a good place to experiment. Ideas for later:
@@ -112,6 +137,29 @@ OFFER_MADE = -0.02
 OFFER_DECLINED = -0.05
 
 
-def turn_bonus(damage: int, knockouts: int, drawn: int = 0, discarded: int = 0) -> float:
+# A creature's value is about 1 (a token) to 7 (a big spell): a 3-mana creature
+# that dies costs about as much as 4-5 points of damage to an average opponent earn.
+CREATURE_LOST = -0.015
+
+
+def creature_value(card: dict, copies: list[dict] | None = None) -> float:
+    """How much a creature is worth keeping, in "mana" (see the notes above).
+
+    ``copies``: my creatures with the same name (this one included). Their
+    average recent damage counts, so identical cards are worth the same."""
+    body = (card.get("power", 0) + card.get("toughness", 0)) / 2
+    same = copies or [card]
+    damage = sum(c.get("recent_damage", 0) for c in same) / len(same)
+    return float(max(1, card.get("cmc", 0), body, damage))
+
+
+def turn_bonus(damage: int, knockouts: int, drawn: int = 0, discarded: int = 0,
+               lost_value: float = 0.0) -> float:
     """Bonus for one of your own turns."""
-    return DAMAGE * damage + KNOCKOUT * knockouts + CARD_DRAWN * drawn + DISCARDED * discarded
+    return (DAMAGE * damage + KNOCKOUT * knockouts + CARD_DRAWN * drawn + DISCARDED * discarded
+            + CREATURE_LOST * lost_value)
+
+
+def attack_bonus(damage: float, knockouts: int, lost_value: float) -> float:
+    """Bonus for one attack choice: what that creature did, and whether it died."""
+    return DAMAGE * damage + KNOCKOUT * knockouts + CREATURE_LOST * lost_value

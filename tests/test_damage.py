@@ -73,6 +73,18 @@ class DamageTrackerTest(unittest.TestCase):
         self.assertEqual(feats[0]["hurt_damage_dealer"], 1.0)
         self.assertEqual(feats[1]["hurt_damage_dealer"], 0.0)
 
+    def test_combat_hits_per_creature_and_turn(self):
+        """Each creature's combat damage, so a Boy can judge each attack on its own."""
+        tracker = DamageTracker()
+        tracker.annotate(kuja_table(turn=10))
+        tracker.see_log("Beast (30) deals 5 combat damage to 2-B.")
+        tracker.see_log("Beast (30) deals 2 combat damage to 2-B.")        # double strike: two lines
+        tracker.see_log("Wizard Token (441) deals 1 non-combat damage to 4-D.")  # not combat
+        state = kuja_table(turn=11)
+        tracker.annotate(state)
+        self.assertEqual(state["players"][3]["combat_hits"], [[10, 30, "2-B", 7]])
+        self.assertEqual(state["players"][1]["combat_hits"], [])
+
 
 if __name__ == "__main__":
     unittest.main()
