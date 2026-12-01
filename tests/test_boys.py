@@ -14,7 +14,7 @@ from unittest import mock
 from showdown.bots.boy_bot import BoyBot
 from showdown.boys import combat, critic, features, storage, threat
 from showdown.boys.brain import Brain
-from showdown.boys.reward import CREATURE_LOST, creature_value, game_reward, turn_bonus
+from showdown.boys.reward import CREATURE_LOST, DAMAGE_TAKEN, creature_value, game_reward, turn_bonus
 
 
 def creature(cid, power, toughness=None, tapped=False, **extra):
@@ -739,6 +739,46 @@ class BoyBotTest(unittest.TestCase):
         steps = list(bot.steps)
         bot.game_over({"winner": "2-B", "players": after["players"]}, "1-A")
         self.assertAlmostEqual(steps[0].bonus, 3 * CREATURE_LOST)  # a 3/3 for 2: value 3
+
+    def test_damage_taken_charges_my_turn_and_the_turns_after(self):
+        """Life I lose on others' turns costs my previous turn's choices and my choices on their turns."""
+        bot = BoyBot("tester", learn=False, seed=1)
+        bot.choose_play({"state": table(), "options": []})            # my turn 5
+        theirs = table(active="2-B")
+        theirs["turn"] = 6
+        bot.choose_play({"state": theirs, "options": []})             # their turn, before combat
+        hit = table(active="2-B")
+        hit["turn"] = 6
+        hit["players"][0]["life"] = 22                               # took 8
+        bot.choose_play({"state": hit, "options": []})
+        mine = table()
+        mine["turn"] = 9
+        mine["players"][0]["life"] = 22
+        bot.choose_play({"state": mine, "options": []})               # my next turn: a new round
+        steps = list(bot.steps)
+        bot.game_over({"winner": "2-B", "players": mine["players"]}, "1-A")
+        self.assertAlmostEqual(steps[0].bonus, 8 * DAMAGE_TAKEN)
+        self.assertAlmostEqual(steps[1].bonus, 8 * DAMAGE_TAKEN)
+        self.assertAlmostEqual(steps[3].bonus, 0.0)
+        self.assertEqual(bot.result["damage_taken"], 8)
+
+    def test_damage_taken_skips_attacks_and_my_own_turn(self):
+        """Paying life on my own turn isn't damage taken, and attack choices never pay it."""
+        bot = BoyBot("tester", learn=False, seed=1)
+        bot.choose_play({"state": table(), "options": []})
+        paid = table()
+        paid["players"][0]["life"] = 26                              # paid 4 life on my own turn
+        bot.choose_play({"state": paid, "options": []})
+        self.assertEqual(bot.taken, {})
+        bot.steps[0].attacker = 1                                    # pretend the first choice was an attack
+        hit = table(active="2-B")
+        hit["turn"] = 6
+        hit["players"][0]["life"] = 20
+        bot.choose_play({"state": hit, "options": []})
+        steps = list(bot.steps)
+        bot.game_over({"winner": "2-B", "players": hit["players"]}, "1-A")
+        self.assertAlmostEqual(steps[0].bonus, 0.0)
+        self.assertAlmostEqual(steps[1].bonus, 6 * DAMAGE_TAKEN)
 
     def test_creature_value(self):
         self.assertEqual(creature_value({"cmc": 0, "power": 0, "toughness": 1}), 1)  # a 0/1 token
