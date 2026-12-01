@@ -143,6 +143,19 @@ nothing. Attack choices have their own running average (`attack_bonus_baseline`)
 since one creature's damage is a smaller number than a whole turn's. No new
 inputs: the brain already sees power, blockers and value.
 
+**Damage you take costs a little (2026-12-01).** Prime had learned to
+*dislike* passing with mana open for an instant he held
+(`pass_keeping_instant_mana` -2.3 in Prime-c28). The reason: nothing in the
+reward noticed what holding up an answer achieved. Killing an attacker that
+was coming at him earned nothing. Now each point of life a Boy loses on other
+players' turns costs `DAMAGE_TAKEN` (-0.005, half of what dealing a point
+earns). It goes to his choices on his turn before (did he tap out?) and on
+those other players' turns (did he answer the attack?). Attack choices don't
+pay it, so it doesn't teach him to stop attacking. No new inputs: the facts he
+needs (`pass_keeping_instant_mana`, `instant_speed_spell`...) were already
+there. See `BoyBot._observe_damage_taken` and the notes in
+`showdown/boys/reward.py`.
+
 The starting pulls are mild on purpose, so the Boys think about blocks
 without getting scared of attacking. Besides power and toughness, flying/reach
 and deathtouch are read from the cards' keyword lines (`threat.has_keyword`);

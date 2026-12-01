@@ -52,6 +52,16 @@ charges that attack; one that dies some other way on your own turn (your own
 board wipe, a sacrifice) charges that turn's choices. Creatures lost on other
 players' turns aren't charged: blocks are still Forge's choice.
 
+Damage you take costs a little too (2026-12-01): DAMAGE_TAKEN per point of
+life you lose on other players' turns. It goes to the choices of your own turn
+before it and to your choices on those other turns. Before this, nothing
+rewarded stopping an attacker that was coming at you, so keeping mana open for
+removal looked like wasted mana and the Boys learned to dislike it
+(pass_keeping_instant_mana -2.3 in Prime-c28). Now holding up an answer and
+using it on the attacker pays. It's half of what dealing a point earns, so a
+Boy still prefers racing to turtling. Attack choices don't pay it: blocks are
+still Forge's choice, and we don't want the Boys to stop attacking.
+
 Politics (deals) have their own small penalties, see "Politics" below.
 
 This is a good place to experiment. Ideas for later:
@@ -82,6 +92,7 @@ def damage_weight(threat_rank: float) -> float:
 
 
 CARD_DRAWN = 0.01
+DAMAGE_TAKEN = -0.005   # per point of life lost on other players' turns (see the notes above)
 DISCARDED = -0.03
 
 

@@ -21,12 +21,13 @@ Train it with: python -m showdown.batch --bots boy:Kaiba simple simple simple --
 
 from __future__ import annotations
 
+import bisect
 import random
 
 from showdown.bots.base import Bot, Decision
 from showdown.boys import modes, critic, explain, features, threat
 from showdown.boys.brain import Step
-from showdown.boys.reward import (BROKE_A_DEAL, OFFER_DECLINED, OFFER_MADE, PARTNER_BROKE_MY_DEAL,
+from showdown.boys.reward import (BROKE_A_DEAL, DAMAGE_TAKEN, OFFER_DECLINED, OFFER_MADE, PARTNER_BROKE_MY_DEAL,
                                   attack_bonus, creature_value, damage_weight, game_reward,
                                   mulligan_bonus, turn_bonus)
 from showdown.boys.storage import load_brain, save_brain
@@ -72,6 +73,10 @@ class BoyBot(Bot):
         self.lost: dict[int, dict[int, float]] = {}              # turn -> {my creature id: value} that died
         self.attacked: dict[int, set[int]] = {}                  # turn -> ids of my creatures that attacked
         self.hit_weights: dict[int, dict[str, float]] = {}       # turn -> damage weight per opponent
+        # Damage I take (reward.py, "Damage you take"): my own turns so far, and
+        # {my own turn: life I lost on other players' turns after it, until my next turn}.
+        self.my_turns: list[int] = []
+        self.taken: dict[int, int] = {}
         self.accepted: dict[int, Step] = {}  # deal id -> the "accept" choice that made the deal
         self.offer_steps: list[Step] = []    # the two choices behind the offer we just made
         self.offered: dict[int, Step] = {}   # deal id -> the "which deal" choice of an offer that was accepted
@@ -91,6 +96,7 @@ class BoyBot(Bot):
             if p["name"] == state.get("you"):
                 for turn, cid, target, n in p.get("combat_hits", []):
                     self.combat_hits[(turn, cid, target)] = n  # seen again on later decisions: same entry
+        self._observe_damage_taken(prev, state)
         # .get(): during mulligans there is no active player or turn yet.
         if prev is None or prev.get("active_player") != prev.get("you"):
             return
@@ -112,6 +118,34 @@ class BoyBot(Bot):
             if p.get("lost"):
                 effects[1] += 1
                 self.knocked_out.setdefault(prev.get("turn", 0), set()).add(p["name"])
+
+    def _observe_damage_taken(self, prev: dict | None, state: dict) -> None:
+        """Life I lost on other players' turns, filed under my last own turn.
+
+        I may get no decision at all on another player's turn (nothing to cast),
+        so the drop is often first seen at the start of my next turn: anything
+        between two looks that isn't inside one of my own turns counts."""
+        me, turn = state.get("you"), state.get("turn")
+        if state.get("active_player") is None or turn is None:
+            return  # mulligans
+        same_own_turn = (prev is not None and prev.get("active_player") == me
+                         and state["active_player"] == me and prev.get("turn") == turn)
+        if prev is not None and self.my_turns and not same_own_turn:
+            old = next((p for p in prev.get("players", []) if p["name"] == me), None)
+            new = next((p for p in state.get("players", []) if p["name"] == me), None)
+            if old is not None and new is not None and "life" in old and "life" in new:
+                lost = max(0, old["life"] - new["life"])
+                if lost:
+                    mine = self.my_turns[-1]
+                    self.taken[mine] = self.taken.get(mine, 0) + lost
+        if state["active_player"] == me and (not self.my_turns or self.my_turns[-1] != turn):
+            self.my_turns.append(turn)
+
+    def _damage_taken_after(self, turn: int) -> int:
+        """Life lost in the round a choice made on this turn belongs to (my turn and the
+        other players' turns after it)."""
+        i = bisect.bisect_right(self.my_turns, turn)
+        return self.taken.get(self.my_turns[i - 1], 0) if i else 0
 
     def _observe_losses(self, old: dict, new: dict, turn: int) -> None:
         """My creatures that died since my last decision (on my own turn)."""
@@ -352,7 +386,8 @@ class BoyBot(Bot):
             # Creatures that died on my turn without attacking (my own wipe, a sacrifice...).
             attacked = self.attacked.get(step.turn, set())
             lost = sum(v for cid, v in self.lost.get(step.turn, {}).items() if cid not in attacked)
-            step.bonus = turn_bonus(damage, knockouts, drawn, discarded, lost) + step.deal_bonus
+            step.bonus = (turn_bonus(damage, knockouts, drawn, discarded, lost)
+                          + DAMAGE_TAKEN * self._damage_taken_after(step.turn) + step.deal_bonus)
         damage = sum(e[0] for e in self.turn_effects.values())
         knockouts = sum(e[1] for e in self.turn_effects.values())
 
@@ -363,6 +398,7 @@ class BoyBot(Bot):
         self.result = {"won": won, "outlived": outlived, "reward": reward,
                        "advantage": advantage, "choices": len(self.steps),
                        "damage": round(damage, 2), "knockouts": knockouts,
+                       "damage_taken": sum(self.taken.values()),
                        "drawn": sum(e[2] for e in self.turn_effects.values()),
                        "discarded": sum(e[3] for e in self.turn_effects.values())}
         self.steps = []
@@ -371,3 +407,4 @@ class BoyBot(Bot):
         self.offer_steps = []
         self.offered = {}
         self.combat_hits, self.knocked_out, self.lost, self.attacked, self.hit_weights = {}, {}, {}, {}, {}
+        self.my_turns, self.taken = [], {}
