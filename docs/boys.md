@@ -36,8 +36,12 @@ combat included), the target of the play it chose (when it has one target),
 and where each creature attacks.
 For targets, Forge's AI suggests one first; a new Boy mostly follows that
 suggestion (`forge_suggested`) and learns when to pick something else.
-Blocks, triggered abilities' targets and other in-card choices are still
-Forge's AI for every bot.
+Triggered abilities' targets go to the bots too when they aim at players or
+permanents (Forge's pick comes along as the suggestion). Forge read Nelly
+Borca's "suspect target creature, then goad all suspected creatures" as a buff
+and put it on her own creatures 36 times in 37; the Boys see that the goad
+after it makes it harm (`sub_apis`) and aim it at opponents. Blocks and other
+in-card choices are still Forge's AI for every bot.
 
 ## How it works
 

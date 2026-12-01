@@ -52,9 +52,11 @@ import java.util.Map;
  *
  *      confirm_trigger - use an optional ("you may") triggered ability or not.
  *                       Python may answer null to let Forge's AI decide.
- *      choose_targets (trigger: true) - who a triggered ability aims at, when it
- *                       can only aim at players ("target opponent creates a
- *                       Treasure": Generous Plunderer). Used for deals and gifts.
+ *      choose_targets (trigger: true) - who or what a triggered ability aims at,
+ *                       when it aims at players or permanents ("target opponent
+ *                       creates a Treasure": Generous Plunderer; "suspect target
+ *                       creature": Nelly Borca). Python may answer null to keep
+ *                       Forge's pick.
  *
  * Other details of a chosen play (X, modes, how to pay mana) and the other
  * targets of triggered abilities are still filled in by Forge's AI. Moving more decisions to Python later means overriding more
@@ -710,6 +712,14 @@ public class PythonPlayerController extends PlayerControllerAi {
         extra.addProperty("description", a.getDescription());
         // What the ability does, in Forge's own terms, e.g. "Destroy", "DealDamage", "Pump".
         extra.addProperty("api", a.getApi() == null ? null : a.getApi().name());
+        // What happens next ("suspect target creature. Then goad ..."): the sub-abilities' apis.
+        JsonArray subApis = new JsonArray();
+        for (SpellAbility s = a.getSubAbility(); s != null; s = s.getSubAbility()) {
+            if (s.getApi() != null) {
+                subApis.add(s.getApi().name());
+            }
+        }
+        extra.add("sub_apis", subApis);
         JsonObject params = new JsonObject();
         for (String key : new String[] {"NumAtt", "NumDef", "Origin", "Destination", "CounterType", "ValidTgts"}) {
             if (a.hasParam(key)) {
@@ -739,10 +749,11 @@ public class PythonPlayerController extends PlayerControllerAi {
     }
 
     /**
-     * Triggered abilities going on the stack. Forge's AI picks their targets,
-     * as before, except a part that can only target players: Python may
-     * change who that is ("target opponent creates a tapped Treasure" from
-     * Generous Plunderer goes to whoever a deal or a sharing plan says).
+     * Triggered abilities going on the stack. Forge's AI picks their targets
+     * first; then Python may change any part that aims at players or
+     * permanents ("target opponent creates a tapped Treasure" from Generous
+     * Plunderer goes to whoever a deal says; Nelly's "suspect target creature,
+     * then goad it" can go at an opponent's creature instead of her own).
      * Everything else goes through Forge's AI unchanged.
      */
     @Override
@@ -750,7 +761,7 @@ public class PythonPlayerController extends PlayerControllerAi {
         for (SpellAbility sa : orderSimultaneousSa(activePlayerSAs)) {
             boolean plain = sa.isTrigger() && !sa.isCopied() && sa.getApi() != ApiType.Charm
                     && !sa.hasParam("TargetingPlayer");
-            if (!plain || !targetsOnlyPlayers(sa)) {
+            if (!plain || !targetsPlayersOrPermanents(sa)) {
                 super.orderAndPlaySimultaneousSa(List.of(sa));
                 continue;
             }
@@ -799,8 +810,8 @@ public class PythonPlayerController extends PlayerControllerAi {
         return choice.getAsBoolean();
     }
 
-    /** Some part of this ability targets, and every such part can only target players. */
-    private static boolean targetsOnlyPlayers(SpellAbility sa) {
+    /** Some part of this ability targets, and every such part can only target players or permanents. */
+    private static boolean targetsPlayersOrPermanents(SpellAbility sa) {
         boolean any = false;
         try {
             for (SpellAbility a = sa; a != null; a = a.getSubAbility()) {
@@ -808,8 +819,8 @@ public class PythonPlayerController extends PlayerControllerAi {
                     continue;
                 }
                 for (GameEntity e : a.getTargetRestrictions().getAllCandidates(a)) {
-                    if (!(e instanceof Player)) {
-                        return false;
+                    if (!(e instanceof Player) && !(e instanceof Card c && c.isInPlay())) {
+                        return false; // a spell on the stack, a card in a graveyard...: Forge's AI
                     }
                 }
                 any = true;

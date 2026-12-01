@@ -220,6 +220,22 @@ class FeatureTest(unittest.TestCase):
         self.assertFalse(features.is_harmful({"api": "ChangeZone",
                                               "params": {"Origin": "Battlefield", "ValidTgts": "Creature.YouCtrl"}}))
 
+    def test_suspect_then_goad_aims_at_opponents(self):
+        """Nelly Borca's attack trigger: "suspect target creature, then goad all suspected
+        creatures" is AlterAttribute, then Goad. It's for an opponent's creature, not her own."""
+        decision = {"state": table(), "description": "suspect target creature", "api": "AlterAttribute",
+                    "sub_apis": ["Goad"], "params": {"ValidTgts": "Creature"}, "trigger": True,
+                    "min": 1, "max": 1, "suggested": [0], "candidates": [
+                        {"index": 0, **creature(1, 3, controller="1-A"), "is_player": False},
+                        {"index": 1, **creature(10, 6, controller="2-B"), "is_player": False}]}
+        self.assertTrue(features.is_harmful(decision))
+        self.assertFalse(features.is_harmful(dict(decision, sub_apis=[])))
+        # SimpleBot doesn't keep Forge's pick of her own creature: the leader's 6/6 instead.
+        from showdown.bots.simple_bot import SimpleBot
+        self.assertEqual(SimpleBot().choose_targets(decision), [1])
+        mine, theirs = features.target_options(decision)
+        self.assertEqual((mine["hurt_mine"], theirs["hurt_opponent"]), (1.0, 1.0))
+
     def test_moving_my_creature_is_not_hurting_it(self):
         # Swords to Plowshares can hit any creature: on my own, that's a move, not "hurt_mine".
         decision = {"state": table(), "description": "Exile target creature", "suggested": [],
