@@ -71,6 +71,18 @@ public class PythonPlayerController extends PlayerControllerAi {
     private int asksAtSamePriority = 0;
     private static final int MAX_ASKS_AT_SAME_PRIORITY = 15;
 
+    /**
+     * Protects against an endless "may" loop. Two cards can trigger each other
+     * forever (Restoration Angel and Felidar Guardian blink each other: each
+     * one entering lets you blink the other). Saying yes every time never ends
+     * the turn and in the end runs Java out of memory. So after the same
+     * card's optional trigger has said yes this many times in one turn, we say
+     * no. 30 is far more than any normal turn needs.
+     */
+    private final Map<String, Integer> optionalTriggersThisTurn = new HashMap<>();
+    private int optionalTriggerTurn = -1;
+    private static final int MAX_SAME_OPTIONAL_TRIGGER_PER_TURN = 30;
+
     public PythonPlayerController(Game game, Player p, LobbyPlayer lp, BridgeConnection bridge, LogCursor log) {
         super(game, p, lp);
         this.bridge = bridge;
@@ -800,6 +812,23 @@ public class PythonPlayerController extends PlayerControllerAi {
         if (wrapper.isMandatory()) {
             return true;
         }
+        int turn = getGame().getPhaseHandler().getTurn();
+        if (turn != optionalTriggerTurn) {
+            optionalTriggerTurn = turn;
+            optionalTriggersThisTurn.clear();
+        }
+        String loopKey = wrapper.getHostCard().getName() + "|" + wrapper.getWrappedAbility().getDescription();
+        if (optionalTriggersThisTurn.getOrDefault(loopKey, 0) >= MAX_SAME_OPTIONAL_TRIGGER_PER_TURN) {
+            return false; // loop guard (see optionalTriggersThisTurn)
+        }
+        boolean yes = askConfirmTrigger(wrapper);
+        if (yes) {
+            optionalTriggersThisTurn.merge(loopKey, 1, Integer::sum);
+        }
+        return yes;
+    }
+
+    private boolean askConfirmTrigger(WrappedAbility wrapper) {
         JsonObject extra = new JsonObject();
         extra.add("source", StateSnapshot.card(wrapper.getHostCard()));
         extra.addProperty("description", wrapper.getWrappedAbility().getDescription());
