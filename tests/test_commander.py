@@ -54,6 +54,24 @@ class TraitTest(unittest.TestCase):
         self.assertEqual(feats[1]["feeds_my_commander"], 0.0)
 
 
+    def test_two_commanders_either_engine_counts(self):
+        # Partners: the second commander out (Anhelo) still powers up instants.
+        s = state(battlefield=[BEAR | {"commander": True}, ANHELO])
+        options = [{"index": 0, "is_spell": True, "is_land": False, "card": BOLT}]
+        self.assertEqual(features.play_options({"state": s, "options": options})[0]["feeds_my_commander"], 1.0)
+
+    def test_two_commanders_one_deck_name(self):
+        from showdown.boys import critic
+        a = {"name": "Alisaie Leveilleur", "commander": True}
+        b = {"name": "Alphinaud Leveilleur", "commander": True}
+        both = "Alisaie Leveilleur & Alphinaud Leveilleur"
+        # Same name whichever partner is out, and a single commander keeps its own name.
+        self.assertEqual(critic.my_commander({"command": [b, a]}), both)
+        self.assertEqual(critic.my_commander({"command": [b], "battlefield": [a]}), both)
+        self.assertEqual(critic.my_commander({"command": [ANHELO]}), "Anhelo, the Painter")
+        self.assertIsNone(critic.my_commander({"command": []}))
+
+
 if __name__ == "__main__":
     unittest.main()
 

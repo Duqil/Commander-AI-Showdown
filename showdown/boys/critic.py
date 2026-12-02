@@ -45,12 +45,16 @@ RATE = 0.05
 
 
 def my_commander(me: dict) -> str | None:
-    """The name of this player's commander, wherever it is right now."""
-    for zone in ("command", "battlefield", "graveyard", "exile"):
-        for card in me.get(zone, []):
-            if card.get("commander"):
-                return card.get("name")
-    return None
+    """The name of this player's commander, wherever it is right now.
+
+    A deck with two commanders (partners) gets both names, in a fixed order,
+    e.g. "Alisaie Leveilleur & Alphinaud Leveilleur", so the deck keeps one
+    name whichever partner is out.
+    """
+    names = {card.get("name") for zone in ("command", "battlefield", "graveyard", "exile")
+             for card in me.get(zone, []) if card.get("commander")}
+    names.discard(None)
+    return " & ".join(sorted(names)) or None
 
 
 def situation(state: dict | None, deck: str | None = None) -> Situation:

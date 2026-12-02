@@ -1,0 +1,92 @@
+Commander
+1 Alisaie Leveilleur (FIC) 9
+1 Alphinaud Leveilleur (FIC) 33
+
+Deck
+1 Adarkar Wastes (EOC) 147
+1 Aligned Heart (TDC) 12
+1 Arcane Signet (DRC) 52
+1 Archetype of Imagination (DSC) 111
+1 Archmage Emeritus (FIC) 261
+1 Auron's Inspiration (FIN) 8
+1 Azorius Signet (DSC) 240
+1 Bender's Waterskin (TLA) 255
+1 Beyeen Veil / Beyeen Coast (ZNR) 46
+1 Bond of Discipline (WAR) 6
+1 Brainstorm (MKC) 96
+1 Brineborn Cutthroat (FDN) 152
+1 Champions from Beyond (FIC) 11
+1 Clarion Spirit (KHM) 6
+1 Command Tower (WHO) 264
+1 Consider (TDC) 148
+1 Cosmogrand Zenith (EOE) 9
+1 Counterspell (CMM) 630
+1 Crush Contraband (GRN) 7
+1 Dreams of Laguna (FIN) 50
+1 Dreamtide Whale (MH3) 59
+1 Drumbellower (NEC) 40
+1 Elite Arcanist (M14) 54
+1 Exotic Orchard (ECC) 148
+1 Faerie Vandal (SNC) 44
+1 Fantastic Elasticity (MSC) 30
+1 Fellwar Stone (ECC) 141
+1 Freeze in Place (WOE) 50
+1 Geralf, the Fleshwright (OTJ) 50
+1 Glacial Fortress (TDC) 367
+1 Glacial Grasp (ZNR) 59
+1 Gold Myr (MRD) 180
+1 Homunculus Horde (FDN) 454
+1 Hydroelectric Specimen / Hydroelectric Laboratory (MH3) 240
+1 Illvoi Operative (EOE) 61
+1 Impede Momentum (DMU) 54
+8 Island (EOE) 269
+1 Isochron Scepter (SLC) 9
+1 Jwari Disruption / Jwari Ruins (ZNR) 64
+1 Kabira Takedown / Kabira Plateau (ZNR) 19
+1 Ledger Shredder (SNC) 46
+1 Makindi Stampede / Makindi Mesas (ZNR) 26
+1 Mischievous Mystic (FDN) 47
+1 Monk Class (AFR) 228
+1 Monk of the Open Hand (AFR) 25
+1 Negate (M11) 68
+1 Open into Wonder (AKH) 64
+1 Opt (TDC) 158
+1 Ornithopter of Paradise (DRC) 133
+1 Path of Ancestry (ECC) 158
+5 Plains (EOE) 267
+1 Plunder the Trollshaws (HOB) 51
+1 Port Town (SCD) 313
+1 Protect the Negotiators (DMU) 62
+1 Pull from Tomorrow (EOC) 76
+1 Razorgrass Ambush / Razorgrass Field (MH3) 238
+1 Razzle-Dazzler (OTJ) 63
+1 Rogue's Passage (MIC) 179
+1 Run Away Together (FDN) 162
+1 Saruman the White (LTR) 67
+1 Secret Tunnel (TLA) 278
+1 Shackle Slinger (OTJ) 65
+1 Silundi Vision / Silundi Isle (ZNR) 80
+1 Silver Myr (SOM) 202
+1 Skyclave Cleric / Skyclave Basilica (ZNR) 40
+1 Skycloud Expanse (TDC) 394
+1 Slip Through Space (OGW) 47
+1 Snap (DMR) 66
+1 Sphinx's Revelation (RVR) 383
+1 Stall for Time (DMU) 34
+1 Stall Out (DFT) 66
+1 Station Monitor (EOE) 230
+1 Stern Dismissal (THB) 68
+1 Storm of Saruman (LTR) 72
+1 Study (CLU) 21
+1 Sunstar Lightsmith (EOE) 42
+1 Suppression Ray / Orderly Plaza (MH3) 260
+1 Swords to Plowshares (DRC) 37
+1 Talisman of Progress (TDC) 333
+1 The Council of Four (CLB) 271
+1 Unstoppable Plan (DFT) 72
+1 Unsubstantiate (M21) 82
+1 Urianger Augurelt (FIC) 96
+1 Wayspeaker Bodyguard (TDM) 34
+1 Wicked Slumber (MOM) 84
+1 Wingblade Disciple (TDM) 65
+1 Witch Enchanter / Witch-Blessed Meadow (MH3) 239
