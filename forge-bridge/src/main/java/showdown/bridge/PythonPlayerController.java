@@ -694,6 +694,9 @@ public class PythonPlayerController extends PlayerControllerAi {
             if (e instanceof Card c) {
                 cj = StateSnapshot.card(c);
                 cj.addProperty("is_player", false);
+                if (c.getZone() != null) {
+                    cj.addProperty("zone", c.getZone().getZoneType().name()); // "Battlefield", "Graveyard", ...
+                }
             } else {
                 Player p = (Player) e;
                 cj = new JsonObject();
@@ -761,7 +764,7 @@ public class PythonPlayerController extends PlayerControllerAi {
         for (SpellAbility sa : orderSimultaneousSa(activePlayerSAs)) {
             boolean plain = sa.isTrigger() && !sa.isCopied() && sa.getApi() != ApiType.Charm
                     && !sa.hasParam("TargetingPlayer");
-            if (!plain || !targetsPlayersOrPermanents(sa)) {
+            if (!plain || !pythonPicksTriggerTargets(sa)) {
                 super.orderAndPlaySimultaneousSa(List.of(sa));
                 continue;
             }
@@ -771,8 +774,8 @@ public class PythonPlayerController extends PlayerControllerAi {
                         continue;
                     }
                     List<GameEntity> candidates = new ArrayList<>(a.getTargetRestrictions().getAllCandidates(a));
-                    if (candidates.size() < 2) {
-                        continue; // nothing to choose
+                    if (candidates.isEmpty() || (candidates.size() < 2 && !ownGraveyardOnly(candidates))) {
+                        continue; // nothing to choose (but "up to one card from your graveyard" can be 0 or 1)
                     }
                     List<GameEntity> before = new ArrayList<>();
                     a.getTargets().getTargetEntities().forEach(before::add);
@@ -810,8 +813,13 @@ public class PythonPlayerController extends PlayerControllerAi {
         return choice.getAsBoolean();
     }
 
-    /** Some part of this ability targets, and every such part can only target players or permanents. */
-    private static boolean targetsPlayersOrPermanents(SpellAbility sa) {
+    /**
+     * Some part of this ability targets, and every such part can only target
+     * players, permanents, or cards in my own graveyard. Forge's AI never
+     * picks any of "exile up to X target instant cards from your graveyard"
+     * (Zethi / Chun-Li): it treats exiling as removal, even of your own cards.
+     */
+    private boolean pythonPicksTriggerTargets(SpellAbility sa) {
         boolean any = false;
         try {
             for (SpellAbility a = sa; a != null; a = a.getSubAbility()) {
@@ -819,8 +827,8 @@ public class PythonPlayerController extends PlayerControllerAi {
                     continue;
                 }
                 for (GameEntity e : a.getTargetRestrictions().getAllCandidates(a)) {
-                    if (!(e instanceof Player) && !(e instanceof Card c && c.isInPlay())) {
-                        return false; // a spell on the stack, a card in a graveyard...: Forge's AI
+                    if (!(e instanceof Player) && !(e instanceof Card c && (c.isInPlay() || inMyGraveyard(c)))) {
+                        return false; // a spell on the stack, an opponent's graveyard card...: Forge's AI
                     }
                 }
                 any = true;
@@ -829,6 +837,21 @@ public class PythonPlayerController extends PlayerControllerAi {
             return false; // odd cards: leave them to Forge's AI
         }
         return any;
+    }
+
+    /** A card in my own graveyard. */
+    private boolean inMyGraveyard(Card c) {
+        return c.isInZone(ZoneType.Graveyard) && c.getOwner() == getPlayer();
+    }
+
+    /** Every candidate is a card in my own graveyard. */
+    private boolean ownGraveyardOnly(List<GameEntity> candidates) {
+        for (GameEntity e : candidates) {
+            if (!(e instanceof Card c && inMyGraveyard(c))) {
+                return false;
+            }
+        }
+        return true;
     }
 
     /** Whether the ability or any of its sub-abilities ("then ...") has targets. */

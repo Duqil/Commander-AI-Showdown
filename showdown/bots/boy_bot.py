@@ -25,6 +25,7 @@ import bisect
 import random
 
 from showdown.bots.base import Bot, Decision
+from showdown.bots.simple_bot import own_graveyard_pick
 from showdown.boys import modes, critic, explain, features, threat
 from showdown.boys.brain import Step
 from showdown.boys.reward import (BROKE_A_DEAL, DAMAGE_TAKEN, OFFER_DECLINED, OFFER_MADE, PARTNER_BROKE_MY_DEAL,
@@ -218,7 +219,9 @@ class BoyBot(Bot):
     def choose_targets(self, decision: Decision) -> list[int] | None:
         self._observe(decision["state"])
         if decision.get("max", 1) != 1 or not decision["candidates"]:
-            return None  # several targets at once: leave it to Forge's AI for now
+            # Several targets at once: Forge's AI, except "up to N cards from
+            # your own graveyard", where Forge's AI picks none (see SimpleBot).
+            return own_graveyard_pick(decision)
         picked = self._pick("target", features.target_options(decision),
                             [c.get("name", "?") for c in decision["candidates"]])
         return [decision["candidates"][picked]["index"]]
