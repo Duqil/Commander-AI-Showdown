@@ -325,3 +325,31 @@ anyway. So (Adam's replay notes, 2026-11-24):
 - When two players gang up on you, ask the third one: `gang_outsider_vs_ganger`
   (+1.5) for a 2v2, and `gang_to_ganging_me` (-2.0) for asking one of the
   players already ganging up on you. The deals view has `ganging_me` for this.
+
+## No kingmaking: team up against the leader, not with them
+
+Kaiba Prime learned that teaming up WITH the strongest player pays (they
+leave you alone), so by round m32 none of its gang-up offers went against
+the leader. At a real table that's "kingmaking": it hands the game to the
+player who is already winning, and it's no fun to watch. Adam's rule of
+thumb (2026-12-02): **the bigger the leader's lead, the more teaming with
+them is disliked and teaming against them is liked; close at the top,
+anything goes; and if someone teams up with the leader, the two left out
+should team up too (at least a 2v2).**
+
+- `threat.table_lead(state)` says who leads the whole table (me included)
+  and by how much: 0.0 when the top two threat scores are within 10%, up to
+  1.0 when the leader's score is twice the next one.
+- Offering: `gang_with_leader_lead` (starts -4.0) and `gang_vs_leader_lead`
+  (+2.0) are that lead number, when my partner or my target is the leader.
+  Answering: `accept_with_leader_lead` (-4.0) when the leader asks me, and
+  `accept_vs_leader_lead` (+2.0) when the offer is against the leader.
+  When the table is close both are 0, so nothing pushes either way.
+- The 2v2 answer: the deals view now lists every gang-up at the table
+  (`"gangs"`). When the leader is in one I'm not part of
+  (`features.kingmaker_gang`), a gang-up with the other player left out
+  against the leader gets `gang_counter_kingmaker` / `accept_counter_kingmaker`
+  (+2.0), and offering at all gets `offer_vs_kingmaker` and
+  `type_gang_vs_kingmaker` (+1.0 each). It also counts as a reason to offer
+  (no `offer_no_reason`).
+- All of these are learnable starting likings, not bans.

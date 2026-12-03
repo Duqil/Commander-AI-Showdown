@@ -807,6 +807,30 @@ def runaway_leader(state: dict) -> str | None:
     return ranked[0]["name"] if top > 1.5 * second else None
 
 
+def kingmaker_gang(view: Decision) -> tuple[str | None, set[str]]:
+    """Is the table leader in a gang-up I'm not part of? ("kingmaking")
+
+    Returns (the leader, the players left out of that gang-up, me included),
+    or (None, empty set). The players left out are who should team up
+    against the leader, to make it at least a 2v2 (Adam, 2026-12-02).
+    """
+    state = view["state"]
+    leader, _ = threat.table_lead(state)
+    me = state.get("you")
+    alive = {p["name"] for p in state.get("players", []) if not p.get("lost")}
+    for gang in view.get("deals", {}).get("gangs", []):
+        if leader in gang["members"] and me not in gang["members"]:
+            return leader, alive - set(gang["members"])
+    return None, set()
+
+
+def counters_kingmaker(view: Decision, partner: str, against: str | None) -> bool:
+    """Would teaming up with ``partner`` against ``against`` answer a kingmaking gang-up?
+    Both of us left out of it, and the target is the leader in it."""
+    king, left_out = kingmaker_gang(view)
+    return king is not None and against == king and partner in left_out
+
+
 # Less creature power than this (on the whole table, or between two deal
 # partners) and a deal can't change much yet. Same number SimpleBot uses.
 QUIET_TABLE_POWER = 3
@@ -847,10 +871,12 @@ def offer_whether_options(view: Decision) -> list[Features]:
         "offer_when_leading": _flag(i_lead),
         "offer_in_danger": min(threat.danger_to_me(state), 2.0) / 2,
         "offer_vs_runaway_leader": _flag(runaway),
+        # The leader teamed up with someone and I'm left out: time to answer it.
+        "offer_vs_kingmaker": _flag(kingmaker_gang(view)[0] is not None),
         # A deal needs a reason: someone far ahead, someone who hurt me lately,
         # or a favour I could pay. Without any, offering starts out disliked
         # (brain.py), since all that's left is a gang-up for its own sake.
-        "offer_no_reason": _flag(not runaway and not hurt_me_lately(view)
+        "offer_no_reason": _flag(not runaway and not hurt_me_lately(view) and kingmaker_gang(view)[0] is None
                                  and not removal_cards(me) and not gift_cards(me)),
     }
     return [no, yes]
@@ -905,6 +931,7 @@ def offer_options(view: Decision) -> tuple[list[Features], list[dict]]:
     hurt_me = set(hurt_me_lately(view))
     protected = set(view["deals"]["protected"])
     runaway = runaway_leader(state)
+    top, lead = threat.table_lead(state)  # the table's leader (maybe me) and how far ahead
     # Favours need a way to pay: a card whose text removes, or gives (deals.py).
     can_remove = "removal" in menu and bool(removal_cards(me))
     can_gift = "gift" in menu and bool(gift_cards(me))
@@ -958,6 +985,13 @@ def offer_options(view: Decision) -> tuple[list[Features], list[dict]]:
                 # Turning it into a 2v2: the player left out joins me against one of my gangers.
                 "gang_outsider_vs_ganger": _flag(against["name"] in ganging_me and to["name"] not in ganging_me),
                 "gang_against_weakest": _flag(picks_on_weakest),
+                # Kingmaking (Adam, 2026-12-02): the bigger the leader's lead, the
+                # worse it looks to team up WITH them and the better AGAINST them.
+                # Close at the top (lead 0): both are 0, anything goes.
+                "gang_with_leader_lead": lead if to["name"] == top else 0.0,
+                "gang_vs_leader_lead": lead if against["name"] == top else 0.0,
+                # The leader teamed up with someone: we two were left out, so join up against them (2v2).
+                "gang_counter_kingmaker": _flag(counters_kingmaker(view, to["name"], against["name"])),
             }
             for rounds in DEAL_LENGTHS + (UNTIL_OUT,) if "gang_up" in menu else ():
                 offer = {"type": "gang_up", "to": to["name"], "against": against["name"], "rounds": rounds}
@@ -1035,6 +1069,7 @@ def offer_type_options(view: Decision, types: list[str]) -> list[Features]:
             # Gang-ups are more tempting against someone far ahead, or someone who hurt me lately.
             f["type_gang_vs_runaway"] = _flag(runaway_leader(state) is not None)
             f["type_gang_vs_hurt_me"] = _flag(bool(hurt) and len(opponents) >= 2)
+            f["type_gang_vs_kingmaker"] = _flag(kingmaker_gang(view)[0] is not None)
         result.append(f)
     return result
 
@@ -1091,4 +1126,9 @@ def answer_options(view: Decision) -> list[Features]:
         offerer_p = next((p for p in state.get("players", []) if p["name"] == offerer), {})
         accept["accept_gang_pointless"] = _flag(threat.board_power(threat.me(state)) + threat.board_power(offerer_p)
                                                 < QUIET_TABLE_POWER)
+        # Kingmaking, from the other side: the table leader asking me to help them.
+        top, lead = threat.table_lead(state)
+        accept["accept_with_leader_lead"] = lead if offerer == top else 0.0
+        accept["accept_vs_leader_lead"] = lead if offer.get("against") == top else 0.0
+        accept["accept_counter_kingmaker"] = _flag(counters_kingmaker(view, offerer, offer.get("against")))
     return [accept, {"decline": 1.0, "simple_prior": _flag(not simple_accepts)}]

@@ -169,6 +169,25 @@ def leader(state: State) -> str | None:
     return max(opps, key=threat_score)["name"]
 
 
+def table_lead(state: State) -> tuple[str | None, float]:
+    """Who leads the whole table (me included), and by how much.
+
+    The lead is 0.0 when the top two threat scores are close (within 10%),
+    and grows to 1.0 when the leader's score is twice the next one. In
+    between it grows evenly. Kingmaking features use it: the bigger the
+    lead, the worse it looks to team up WITH the leader, and the better
+    to team up AGAINST them (features.offer_options, Adam 2026-12-02).
+    """
+    alive = sorted((p for p in state.get("players", []) if not p.get("lost")), key=threat_score, reverse=True)
+    if len(alive) < 3:
+        return None, 0.0  # with two players left there's nobody to team up with
+    top, second = threat_score(alive[0]), threat_score(alive[1])
+    if top <= 0:
+        return None, 0.0
+    ratio = top / second if second > 0 else 2.0
+    return alive[0]["name"], min(1.0, max(0.0, (ratio - 1.1) / 0.9))
+
+
 def punching_down(state: State, offerer: str, against: str) -> bool:
     """Would ganging up on ``against`` pick on the weakest player at the table?
 

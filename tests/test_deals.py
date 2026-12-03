@@ -973,3 +973,72 @@ class GangUpTargetTest(unittest.TestCase):
         feats = features.target_options(decision)
         self.assertEqual(feats[0].get("hurt_gang_target"), 1.0)
         self.assertIsNone(feats[1].get("hurt_gang_target"))
+
+
+class KingmakingTest(unittest.TestCase):
+    """Team up against a far-ahead leader, not with them; a kingmaking gang-up
+    gets a 2v2 answer from the two left out (Adam, 2026-12-02)."""
+
+    def table(self, leader_power):
+        st = state(you="2-B", lives=(30, 30, 30, 30))
+        for p in st["players"]:
+            p["battlefield"] = [{"name": "Bear", "type": "Creature", "power": 2}]
+        st["players"][2]["battlefield"] = [{"name": "Beast", "type": "Creature", "power": leader_power}]  # 3-C
+        return st
+
+    def test_table_lead_grows_with_the_gap(self):
+        from showdown.boys import threat
+        self.assertEqual(threat.table_lead(self.table(2))[1], 0.0)   # all equal: no leader to speak of
+        name, lead = threat.table_lead(self.table(5))
+        self.assertEqual(name, "3-C")
+        self.assertTrue(0 < lead < 1)
+        self.assertEqual(threat.table_lead(self.table(20))[1], 1.0)  # far ahead
+
+    def deals(self, gangs=()):
+        return {"active": [], "trust": {}, "protected": [], "gang_targets": [], "grudges": [], "gangs": list(gangs)}
+
+    def offer_prob(self, st, to, against, gangs=()):
+        from showdown.boys import features
+        from showdown.boys.brain import Brain
+        feats, offers = features.offer_options({"state": st, "deals": self.deals(gangs), "menu": ["gang_up"]})
+        probs = Brain("fresh").probabilities("offer", feats)
+        return sum(p for p, o in zip(probs, offers) if o["to"] == to and o["against"] == against)
+
+    def test_teaming_with_a_far_ahead_leader_starts_disliked(self):
+        close, far = self.table(3), self.table(20)
+        # Me (2-B) with the leader 3-C against 4-D: rarer the further 3-C is ahead.
+        self.assertLess(self.offer_prob(far, "3-C", "4-D"), self.offer_prob(close, "3-C", "4-D"))
+        # ...and against the leader with 1-A: more likely the further 3-C is ahead.
+        self.assertGreater(self.offer_prob(far, "1-A", "3-C"), self.offer_prob(close, "1-A", "3-C"))
+
+    def test_accepting_the_leaders_offer_starts_disliked(self):
+        from showdown.boys import features
+        from showdown.boys.brain import Brain
+        brain = Brain("fresh")
+        st = self.table(20)
+        from_leader = {"state": st, "deals": self.deals(),
+                       "offer": {"id": 1, "kind": "gang_up", "a": "3-C", "b": "2-B", "against": "4-D"}}
+        vs_leader = dict(from_leader, offer={"id": 2, "kind": "gang_up", "a": "1-A", "b": "2-B", "against": "3-C"})
+        p_from = brain.probabilities("answer", features.answer_options(from_leader))[0]
+        p_vs = brain.probabilities("answer", features.answer_options(vs_leader))[0]
+        self.assertLess(p_from, 0.1)
+        self.assertGreater(p_vs, p_from)
+
+    def test_left_out_players_answer_a_kingmaking_gang_up(self):
+        from showdown.boys import features
+        st = self.table(6)
+        king = [{"members": ["3-C", "4-D"], "against": "1-A"}]   # the leader teamed up with 4-D
+        view = {"state": st, "deals": self.deals(king)}
+        self.assertEqual(features.kingmaker_gang(view), ("3-C", {"1-A", "2-B"}))
+        self.assertTrue(features.counters_kingmaker(view, "1-A", "3-C"))
+        self.assertFalse(features.counters_kingmaker(view, "1-A", "4-D"))   # the 2v2 goes for the leader
+        self.assertGreater(self.offer_prob(st, "1-A", "3-C", king), self.offer_prob(st, "1-A", "3-C"))
+        # A member of the gang-up sees no kingmaker to answer.
+        self.assertEqual(features.kingmaker_gang(dict(view, state=dict(st, you="4-D")))[0], None)
+
+    def test_deal_book_lists_every_gang_up(self):
+        book = DealBook(["1-A", "2-B", "3-C", "4-D"])
+        book.offer_phase(state(), {"1-A": Offerer({"type": "gang_up", "to": "2-B", "against": "3-C"}),
+                                   "2-B": Accepter()})
+        self.assertEqual(book.view_for("4-D", state())["gangs"],
+                         [{"members": ["1-A", "2-B"], "against": "3-C"}])
