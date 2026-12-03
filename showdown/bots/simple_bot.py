@@ -123,6 +123,25 @@ def etb_mostly_wasted(option: dict) -> bool:
     return body * 2 <= card.get("cmc", 0)
 
 
+def own_graveyard_pick(decision: Decision) -> list[int] | None:
+    """"Up to N target cards from your graveyard": take as many as allowed.
+
+    An ability that can only target cards in its controller's own graveyard
+    (exile instants to copy them later, return cards to hand...) is there to
+    help, so more is better. Forge's AI picks none when the cards get exiled:
+    it reads exiling as removal. Biggest cards first (the best ones to reuse).
+    None when the targets aren't all my own graveyard cards.
+    """
+    cands = decision.get("candidates", [])
+    you = decision.get("state", {}).get("you")
+    if not cands or not you or decision.get("min", 0) != 0:
+        return None
+    if not all(c.get("zone") == "Graveyard" and c.get("owner") == you for c in cands):
+        return None
+    biggest = sorted(cands, key=lambda c: -(c.get("cmc", 0) or 0))
+    return [c["index"] for c in biggest[:decision.get("max", 1)]]
+
+
 class SimpleBot(Bot):
     name = "simple"
 
@@ -296,6 +315,9 @@ class SimpleBot(Bot):
         cands = decision.get("candidates", [])
         if not cands:
             return None
+        own = own_graveyard_pick(decision)
+        if own is not None:
+            return own
         if is_harmful(decision):
             return self.harm_target(decision)
         if not all(c.get("is_player") for c in cands):
