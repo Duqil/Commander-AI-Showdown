@@ -282,6 +282,9 @@ class DealBook:
             "push_back": self.pushback_owed(name),
             # Everyone in a gang-up against me right now (pushed back or not).
             "ganging_me": sorted({p for d in self.active(turn) if d.against == name for p in (d.a, d.b)}),
+            # Every gang-up at the table right now, mine or not: who teams up, against whom.
+            "gangs": [{"members": [d.a, d.b], "against": d.against}
+                      for d in self.active(turn) if d.kind == "gang_up"],
             # Favours I promised and haven't paid yet (removal on X, or a gift to my partner):
             "owed": [{"kind": d.kind, "to": d.b, "against": d.against, "pay_by": d.pay_by, "card_id": d.card_id}
                      for d in self._owing() if d.a == name],

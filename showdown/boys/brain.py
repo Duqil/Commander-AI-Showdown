@@ -150,6 +150,14 @@ DEFAULT_WEIGHTS = {"simple_prior": 2.0, "attack_zero_power": -3.0, "forge_sugges
                    # left out (a 2v2) rather than someone already ganging up on me.
                    "gang_against_weakest": -3.0, "accept_against_weakest": -2.0, "gang_to_ganging_me": -2.0,
                    "gang_outsider_vs_ganger": 1.5,
+                   # Kingmaking (Adam, 2026-12-02): scaled by how far the table leader is
+                   # ahead (threat.table_lead, 0 when close). Teaming up WITH a far-ahead
+                   # leader starts strongly disliked, AGAINST them liked. When the leader
+                   # teams up with someone, the two left out start out liking a 2v2.
+                   "gang_with_leader_lead": -4.0, "accept_with_leader_lead": -4.0,
+                   "gang_vs_leader_lead": 2.0, "accept_vs_leader_lead": 2.0,
+                   "gang_counter_kingmaker": 2.0, "accept_counter_kingmaker": 2.0,
+                   "type_gang_vs_kingmaker": 1.0, "offer_vs_kingmaker": 1.0,
                    # Modes (modes.py): mild starting pulls only, so every mode
                    # keeps getting tried and the Boys learn when each one is best.
                    "mode_impulse_wasted": -0.75, "mode_impulse_now": 0.5, "mode_lasting": 0.25}
