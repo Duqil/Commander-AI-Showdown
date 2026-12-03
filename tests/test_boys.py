@@ -501,6 +501,23 @@ class GraveyardTest(unittest.TestCase):
         bot.game_over({"winner": "2-B", "players": later["players"]}, "1-A")
         self.assertEqual(bot.result["discarded"], 0)
 
+    def test_up_to_n_cards_from_my_graveyard_takes_the_most(self):
+        # Zethi (Chun-Li) kicked twice: "exile up to 2 target instant cards from
+        # your graveyard". Forge's AI picks none; the bots take the 2 biggest.
+        from showdown.bots.simple_bot import SimpleBot
+        gy = lambda i, name, cmc, owner="1-A": {"index": i, "name": name, "type": "Instant", "cmc": cmc,
+                                                "owner": owner, "controller": owner, "zone": "Graveyard",
+                                                "is_player": False}
+        decision = {"state": table(), "description": "exile up to X target instant cards", "api": "ChangeZone",
+                    "params": {"Origin": "Graveyard", "Destination": "Exile", "ValidTgts": "Instant.YouOwn"},
+                    "sub_apis": [], "trigger": True, "min": 0, "max": 2, "suggested": [],
+                    "candidates": [gy(0, "Opt", 1), gy(1, "Snap", 2), gy(2, "Time Wipe", 5)]}
+        self.assertEqual(SimpleBot().choose_targets(decision), [2, 1])
+        self.assertEqual(BoyBot("tester", learn=False, seed=1).choose_targets(decision), [2, 1])
+        # Someone else's graveyard card in the list: not ours to judge, Forge's AI decides.
+        decision["candidates"].append(gy(3, "Bolt", 1, owner="2-B"))
+        self.assertIsNone(SimpleBot().choose_targets(dict(decision, api="Destroy")))
+
 
 class BrainTest(unittest.TestCase):
     def test_softmax_sums_to_one(self):

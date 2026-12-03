@@ -1,0 +1,75 @@
+1 Zethi, Arcane Blademaster (SLX) 17
+1 Adarkar Wastes (EOC) 147
+1 Arcane Denial (A25) 41
+1 Arcane Signet (CMM) 367
+1 Archmage Emeritus (FIC) 261
+1 Astral Steel (SCG) 2
+1 Azorius Chancery (CLU) 229
+1 Azorius Charm (RTR) 145
+1 Azorius Signet (DIS) 159
+1 Boon of Safety (SNC) 4
+1 Chariot of Victory (JOU) 159
+1 Clever Lumimancer (STX) 10
+1 Colleen Wing, Street Samurai (MSH) 13
+1 Command Tower (SCD) 297
+1 Commander's Sphere (AFC) 203
+1 Consider (TLE) 157
+1 Crashing Drawbridge (ELD) 217
+1 Curious Homunculus / Voracious Reader (EMN) 54
+1 Deekah, Fractal Theorist (C21) 26
+1 Depose / Deploy (CLU) 185
+1 Disenchant (M20) 14
+1 Dragonlord Ojutai (NCC) 337
+1 Elminster's Simulacrum (CLB) 68
+1 Endwalker (FCA) 28
+1 Faithful Mending (MID) 221
+1 Final Showdown (POTJ) 11p
+1 Fleeting Flight (FDN) 13
+1 Founding the Third Path (DMU) 50
+1 Fractured Identity (WHO) 236
+1 Frantic Search (CMM) 96
+1 Glacial Fortress (EOC) 160
+1 Grazilaxx, Illithid Scholar (PAFR) 60p
+1 Haughty Djinn (TDC) 154
+1 Haunted Cloak (CMM) 389
+1 High Tide (DMR) 286
+1 Illithid Harvester / Plant Tadpoles (CLB) 76
+15 Island (WAR) 255
+1 Jwari Disruption / Jwari Ruins (ZNR) 64
+1 Lavaspur Boots (OTJ) 243
+1 Leap (STH) 35
+1 Leonin Lightscribe (STX) 20
+1 Lyse Hext (FIC) 88
+1 Monastery Mentor (TDC) 125
+1 Noyan Dar, Roil Shaper (BFZ) 216
+1 Opt (J25) 339
+12 Plains (DDF) 38
+1 Port Town (WHO) 294
+1 Prairie Stream (EA3) 24
+1 Prophetic Beginning (SCH) 39
+1 Protect / Serve (DGM) 131
+1 Rogue's Passage (MIC) 179
+1 Said / Done (MH2) 60
+1 Seachrome Coast (SOM) 229
+1 Select for Inspection (KLD) 63
+1 Sentinel Tower (BBD) 79
+1 Sentinel's Eyes (THB) 36
+1 Shadowbringers (FCA) 51
+1 Show of Confidence (STX) 28
+1 Single Combat (WAR) 30
+1 Snap (DMR) 66
+1 Stroke of Midnight (FDN) 148
+1 Swiftfoot Boots (C13) 263
+1 Take Up the Shield (OTJ) 34
+1 Talrand, Sky Summoner (C21) 131
+1 Temple of Enlightenment (WHO) 315
+1 This Town Ain't Big Enough (OTJ) 74
+1 Thought Scour (2X2) 65
+1 Time Wipe (BLC) 262
+1 Unsummon (M11) 78
+1 Vega, the Watcher (KHM) 233
+1 Vesuvan Duplimancy (DMU) 73
+1 Warrant / Warden (RVR) 240
+1 Wiccan, Rising Magician (MSH) 83
+1 Windfall (IMA) 77
+1 You Come to a River (AFR) 83
