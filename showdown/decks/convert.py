@@ -5,6 +5,16 @@ Input (one card per line, commander first):
     1 Vow of Lightning (PLST) CMR-209
     10 Mountain (FIN) 300
 
+A deck with two commanders (partners such as Alisaie and Alphinaud) marks
+them with a "Commander" line, and the rest with a "Deck" line (the same
+layout as an MTG Arena export):
+    Commander
+    1 Alisaie Leveilleur (FIC) 9
+    1 Alphinaud Leveilleur (FIC) 33
+
+    Deck
+    1 Arcane Signet (DRC) 52
+
 Output (Forge's format):
     [metadata]
     Name=Zidane
@@ -65,6 +75,30 @@ def parse_line(line: str) -> DeckLine | None:
     if "-" in number:  # "The List" style: (PLST) CMR-209 means set CMR, number 209
         set_code, number = number.split("-", 1)
     return DeckLine(int(match["count"]), match["name"], set_code.lower(), number)
+
+
+def read_deck(source: Path) -> tuple[list[DeckLine], list[DeckLine]]:
+    """(commanders, the other cards) of a deck list.
+
+    Cards under a "Commander" line are the commanders (one or two). With no
+    such line, the first card is the commander.
+    """
+    text = source.read_text(encoding="utf-8").splitlines()
+    if not any(l.strip().lower() in ("commander", "commanders") for l in text):
+        cards = [c for c in map(parse_line, text) if c]
+        return cards[:1], cards[1:]
+    commanders: list[DeckLine] = []
+    main: list[DeckLine] = []
+    section = main
+    for line in text:
+        header = line.strip().lower()
+        if header in ("commander", "commanders"):
+            section = commanders
+        elif header in ("deck", "main", "mainboard"):
+            section = main
+        elif card := parse_line(line):
+            section.append(card)
+    return commanders, main
 
 
 def load_cache() -> dict[str, str]:
@@ -179,14 +213,15 @@ def unknown_cards(target: Path) -> list[str]:
 
 def convert(source: Path, target: Path, deck_name: str | None = None) -> int:
     cache = load_cache()
-    lines = [p for p in (parse_line(l) for l in source.read_text(encoding="utf-8").splitlines()) if p]
-    if not lines:
+    commanders, main = read_deck(source)
+    if not commanders:
         raise ValueError(f"No cards found in {source}")
+    lines = commanders + main
 
-    commander, main = lines[0], lines[1:]
     deck_name = deck_name or source.stem.capitalize()
-    out = ["[metadata]", f"Name={deck_name}", "[Commander]", f"1 {forge_name(commander, cache)}", "[Main]"]
-    out += [f"{l.count} {forge_name(l, cache)}" for l in main]
+    out = ["[metadata]", f"Name={deck_name}", "[Commander]"]
+    out += [f"1 {forge_name(c, cache)}" for c in commanders]
+    out += ["[Main]"] + [f"{l.count} {forge_name(l, cache)}" for l in main]
 
     target.parent.mkdir(parents=True, exist_ok=True)
     target.write_text("\n".join(out) + "\n", encoding="utf-8")
@@ -198,11 +233,14 @@ def check(source: Path) -> list[str]:
     """Problems with a deck list: wrong card count, names that don't match the
     printing's real name on Scryfall, or cards Forge doesn't have."""
     cache = load_cache()
-    lines = [p for p in (parse_line(l) for l in source.read_text(encoding="utf-8").splitlines()) if p]
+    commanders, main = read_deck(source)
+    lines = commanders + main
     problems = []
     total = sum(l.count for l in lines)
     if total != 100:
         problems.append(f"{total} cards (a Commander deck has 100)")
+    if not 1 <= len(commanders) <= 2:
+        problems.append(f"{len(commanders)} commanders (a deck has one, or two partners)")
     known = forge_card_names()
     for l in lines:
         ours = forge_name(l, cache)

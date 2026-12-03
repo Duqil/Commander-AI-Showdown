@@ -58,6 +58,11 @@ python -m showdown.decks.convert --check   # 100 cards each, every name matches 
 To add a deck: drop the export into `decks/source/`, run the command, and pass
 its name to `--decks`.
 
+The first card is the commander. A deck with two commanders (partners, like
+`alisaie.txt`) puts both under a `Commander` line and the rest under a `Deck`
+line, the way an MTG Arena export does. Forge then starts both in the command
+zone, with their own command tax and their own commander damage.
+
 ## Tests
 
 ```bash

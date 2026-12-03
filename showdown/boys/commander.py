@@ -88,10 +88,10 @@ def feeds(spell_card: dict, kinds: set[str]) -> bool:
     return False
 
 
-def my_commander_out(state: dict) -> dict | None:
-    """My commander, if it is on the battlefield."""
+def my_commanders_out(state: dict) -> list[dict]:
+    """My commanders on the battlefield (a deck can have two partners)."""
     me = threat.me(state)
-    return next((c for c in me.get("battlefield", []) if c.get("commander")), None)
+    return [c for c in me.get("battlefield", []) if c.get("commander")]
 
 
 def cast_features(card: dict, state: dict) -> dict[str, float]:
@@ -125,9 +125,12 @@ def cast_features(card: dict, state: dict) -> dict[str, float]:
 
 
 def engine_features(spell_card: dict, state: dict) -> dict[str, float]:
-    """For any other spell: does it feed my commander's engine right now?"""
-    cmdr = my_commander_out(state)
-    if cmdr is None:
+    """For any other spell: does it feed my commander's engine right now?
+
+    With two commanders out, either one's engine counts.
+    """
+    cmdrs = my_commanders_out(state)
+    if not cmdrs:
         return {}
-    kinds = engine_types(cmdr)
+    kinds = set().union(*(engine_types(c) for c in cmdrs))
     return {"feeds_my_commander": float(bool(kinds) and feeds(spell_card, kinds))}
