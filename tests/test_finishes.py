@@ -64,6 +64,18 @@ class BestPlanTests(unittest.TestCase):
         self.assertIsNone(best_plan(st))  # bear is blocked, bolt alone is 3 < 7
 
 
+class CopyAndXTests(unittest.TestCase):
+    def test_copier_and_x_shown(self):
+        copier = card(60, "Copier", "Enchantment", "{3}{U}", 4,
+                      "Whenever you cast your first instant or sorcery spell each turn, copy that spell.")
+        drain = card(61, "Drain", "Sorcery", "{X}{B}{B}", 2, "Each opponent loses X life.")
+        # 5 mana: X=3, copied once = 6 to each opponent.
+        plan = best_plan(table([drain], [land(i) for i in range(5)] + [copier], opp_lives=(6, 6)))
+        self.assertEqual(sorted(plan.kills), ["2-Opp", "3-Opp"])
+        self.assertIn("Drain with X=3", plan.describe())
+        self.assertIn("copied 1x (Copier)", plan.describe())
+
+
 class WatcherTests(unittest.TestCase):
     def test_finish_story_and_missed(self):
         pingers = [dict(PINGER, id=30 + i, controller="1-Me") for i in range(2)]

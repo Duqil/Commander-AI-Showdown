@@ -185,6 +185,26 @@ def doubled(source: dict, dbl: list[tuple[dict, str]]) -> int:
     return times
 
 
+# "Whenever you cast your first instant or sorcery spell each turn, copy that spell."
+COPY_SPELL = re.compile(r"whenever you cast [^.]*instant or sorcery spell[^.]*copy that spell")
+# "The first instant or sorcery spell you cast each turn has casualty 2." (sacrifice a creature: copy it)
+CASUALTY = re.compile(r"instant or sorcery spell[^.]*has casualty (\d+)")
+
+
+def copiers(battlefield: list[dict]) -> list[str]:
+    """Permanents that copy my (first) instant or sorcery each turn. Casualty
+    only counts if I have a creature big enough to sacrifice."""
+    found = []
+    for c in battlefield:
+        t = text(c)
+        if COPY_SPELL.search(t):
+            found.append(c.get("name", "?"))
+        m = CASUALTY.search(t)
+        if m and any(is_type(o, "Creature") and o is not c and power(o) >= int(m[1]) for o in battlefield):
+            found.append(f"{c.get('name', '?')}'s casualty")
+    return found
+
+
 # --- estimating a finish -------------------------------------------------------
 
 def mana_available(player: dict) -> int:
@@ -243,6 +263,9 @@ class Plan:
     kills: list[str]      # opponents it would finish
     lives: dict           # opponent -> life now
     turn: int = 0         # the turn it was spotted
+    mana: int = 0         # mana it thinks the player has (for X)
+    copied: str | None = None   # the spell that gets copied
+    copiers: list = field(default_factory=list)  # names of what copies it
 
     @property
     def wild(self) -> float:
@@ -250,11 +273,22 @@ class Plan:
                           bool(self.combat), max(self.damage[k] for k in self.kills))
 
     def describe(self) -> str:
-        names = ", ".join(e.name for e in self.spells)
-        parts = [f"casting {names}"]
+        x = self.mana - sum(e.cost for e in self.spells)  # spare mana goes into the first X spell
+        names = []
+        for e in self.spells:
+            if e.has_x and x >= 0:
+                names.append(f"{e.name} with X={x}")
+                x = -1
+            else:
+                names.append(e.name)
+        parts = [f"casting {', '.join(names)}"]
         if self.engines:
-            parts.append(f"{len(self.engines)} spell trigger{'s' if len(self.engines) > 1 else ''} "
-                         f"({', '.join(sorted({e.card.get('name', '?') for e in self.engines}))})")
+            cards = list({id(g.card): g.card.get("name", "?") for g in self.engines}.values())
+            firing = len(self.engines) // max(1, len(cards))
+            parts.append(f"{short_list(cards)} on the table: +{sum(g.amount for g in self.engines)} damage "
+                         f"from their triggers ({firing} spell{'s' if firing > 1 else ''} cast)")
+        if self.copied:
+            parts.append(f"{self.copied} copied {len(self.copiers)}x ({', '.join(self.copiers)})")
         if self.doublers:
             parts.append("doubled by " + ", ".join(sorted({d.get('name', '?') for d in self.doublers})))
         if self.combat and self.target in self.kills:
@@ -294,6 +328,7 @@ def best_plan(state: dict) -> Plan | None:
     by_name = {o["name"]: o for o in opps}
     through = {o["name"]: unblocked_attackers(me, o) for o in opps}
     spell_source = {"type": "Instant"}
+    copies = copiers(me.get("battlefield", []))
 
     def damage_for(spells: tuple[Effect, ...], target: str) -> tuple[dict, int, list, list]:
         left = mana - sum(e.cost for e in spells)
@@ -308,16 +343,19 @@ def best_plan(state: dict) -> Plan | None:
         hits[target] += combat
         used_eng: list = []
         used_dbl: list = []
+        best_copy = (0, 0, None)  # (damage to target, to each other opponent, spell): what a copy would add
         for e in spells:
             x = x_left if e.has_x else 0
             if e.has_x:
                 x_left = 0
             times = doubled(e.card if e.card.get("type") else spell_source, dbl)
-            for n in e.burn_one:
-                hits[target] += number(n, x) * times
-            for n in e.burn_all:
-                for o in hits:
-                    hits[o] += number(n, x) * times
+            one = sum(number(n, x) for n in e.burn_one) * times
+            each = sum(number(n, x) for n in e.burn_all) * times
+            hits[target] += one
+            for o in hits:
+                hits[o] += each
+            if copies and e.instant_or_sorcery and one + each > best_copy[0]:
+                best_copy = (one + each, each, e)
             if (e.burn_one or e.burn_all) and times > 1:
                 used_dbl += [d for d, _ in dbl]
             for g in eng:
@@ -328,7 +366,11 @@ def best_plan(state: dict) -> Plan | None:
                     used_eng.append(g)
                     for o in hits:
                         hits[o] += g.amount * t2
-        return hits, combat, used_eng, used_dbl
+        copied = best_copy[2]
+        if copied:  # copies aren't cast, so they don't fire spell triggers
+            for o in hits:
+                hits[o] += len(copies) * (best_copy[0] if o == target else best_copy[1])
+        return hits, combat, used_eng, used_dbl, copied
 
     best = None
     best_key = None
@@ -338,7 +380,7 @@ def best_plan(state: dict) -> Plan | None:
             for spells in itertools.combinations(useful, k):
                 if sum(e.cost for e in spells) > mana:
                     continue
-                hits, combat, used_eng, used_dbl = damage_for(spells, target)
+                hits, combat, used_eng, used_dbl, copied = damage_for(spells, target)
                 kills = [o for o in hits if hits[o] >= lives[o]]
                 if len(kills) <= base_kills:
                     continue  # combat alone did that already: not a spell finish
@@ -346,7 +388,8 @@ def best_plan(state: dict) -> Plan | None:
                 if best_key is None or key > best_key:
                     best_key = key
                     best = Plan(me["name"], target, list(spells), used_eng, list({id(d): d for d in used_dbl}.values()),
-                                combat, hits, kills, lives)
+                                combat, hits, kills, lives, mana=mana,
+                                copied=copied.name if copied else None, copiers=copies)
     return best
 
 
