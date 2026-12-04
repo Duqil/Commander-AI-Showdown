@@ -305,6 +305,28 @@ its main phase, answers opponents and casts tricks when Forge's AI says yes,
 and at the end of the turn before its own casts what it kept (reactive cards
 only if Forge's AI likes them).
 
+**Look-ahead ("what happens if?").** (`forge-bridge/.../WhatIf.java`) At the
+moments where an instant can change something (an opponent's spell or ability
+is on top of the stack, a combat I'm part of once attackers are declared, the
+end of the turn right before mine), the bridge asks Forge's own simulator what
+each play would do. It copies the game, plays the card in the copy, lets the
+stack resolve (and a coming combat) and scores the board (cards in hand, life,
+every creature and permanent: mine plus, opponents' minus). It does the same
+for passing. The difference becomes `what_if_gain` (the board gets better,
+1.0 = about a good creature's worth), `what_if_loss` (it gets worse) and
+`what_if_known` (the look-ahead worked at all). No card names: a Counterspell
+gains when the spell it stops was big, a removal spell when it kills something
+that matters, a cantrip about zero. When Forge's AI didn't pick targets for a
+play, up to 4 targets are tried and the best one counts. It costs time (games
+about 1.5x slower), so it only runs at those moments; set
+`SHOWDOWN_NO_WHAT_IF=1` to switch it off.
+
+Answering my own spell and answering an opponent's are different things:
+`respond_to_stack` and `pass_with_stack` only count my own spell or ability on
+the stack (passing is nearly always right there), `respond_to_opponent` and
+`pass_with_opponent_stack` an opponent's. With one shared input, Prime learned
+"stack means pass" from his own spells and then never answered anyone.
+
 **Impulse draws.** "Exile the top card of your library. Until the end of your
 next turn, you may play it." Those cards run out. The bridge says which zone a
 playable card is in, so plays get `from_exile` and `land_from_exile`, and

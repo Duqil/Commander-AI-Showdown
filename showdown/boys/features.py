@@ -212,7 +212,14 @@ def play_options(decision: Decision) -> list[Features]:
             # Forge's own AI would make this play now (a hint, learned like any feature).
             "forge_would_play": _flag(option.get("forge_would_play", False)),
             "ability_forge_would_play": _flag(is_ability and option.get("forge_would_play", False)),
-            "respond_to_stack": _flag(stack),
+            # Something is on the stack. Answering MY OWN spell is a different
+            # thing from answering an opponent's (respond_to_opponent), so this
+            # one only counts my own: otherwise "don't answer myself" gets
+            # learned as "never answer anyone".
+            "respond_to_stack": _flag(stack and not when["opponent_on_stack"]),
+            # Look-ahead (bridge WhatIf.java): how much better the board is
+            # after this play than after passing, by Forge's simulator.
+            **what_if_features(option),
             "simple_prior": _flag(simple_pick == option["index"]),
             # My commander: what it's good for, crossed with the situation (commander.py).
             **(commander.cast_features(card, state) if is_spell and card.get("commander") else {}),
@@ -243,7 +250,8 @@ def play_options(decision: Decision) -> list[Features]:
     result.append({
         "pass": 1.0,
         "pass_on_my_main": _flag(my_turn and main and not stack),
-        "pass_with_stack": _flag(stack),
+        "pass_with_stack": _flag(stack and not when["opponent_on_stack"]),  # my own spell on the stack
+        "pass_with_opponent_stack": _flag(when["opponent_on_stack"]),
         "pass_in_fight": _flag(fight.in_trick_window()),
         "simple_prior": _flag(simple_pick is None),
         # Passing while kept-open mana goes to waste (it untaps on my turn).
@@ -253,6 +261,37 @@ def play_options(decision: Decision) -> list[Features]:
         **mana.keep_up_on_pass(threat.me(state), state["phase"], when["my_main"]),
     })
     return result
+
+
+# The bridge's what-if numbers are on Forge's board-score scale: a card in
+# hand is worth about 5, a life point 2, a 5/5 creature about 225. Divided by
+# this, a gain of 1.0 is roughly "a good creature's worth".
+WHAT_IF_SCALE = 200.0
+WHAT_IF_CAP = 3.0
+
+
+def what_if_features(option: dict) -> Features:
+    """Look-ahead: "what happens if I play this now instead of passing?"
+
+    The bridge copies the game, plays the card in the copy, lets the stack
+    resolve (and a coming combat, if any) and compares the board with passing.
+    Only outside my own main phase: an opponent's turn, a combat, a spell to
+    answer. No card names: a Counterspell gains when the spell it stops was
+    big, a removal spell when it kills something that matters.
+
+    what_if_gain: the gain, split in a good and a bad part so the Boy can learn
+      to trust a big gain and fear a loss separately.
+    what_if_known: a look-ahead was possible at all (it can fail, e.g. for a
+      targeted spell Forge's AI wouldn't aim at anything).
+    """
+    if "what_if" not in option:
+        return {}
+    gain = max(-WHAT_IF_CAP, min(WHAT_IF_CAP, option["what_if"] / WHAT_IF_SCALE))
+    return {
+        "what_if_known": 1.0,
+        "what_if_gain": max(0.0, gain),
+        "what_if_loss": max(0.0, -gain),
+    }
 
 
 def timing_context(state: dict, options: list[dict]) -> dict[str, Any]:
