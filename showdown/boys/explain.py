@@ -76,6 +76,13 @@ LABELS = {
     "pick_land_new_color": "a new color",
     "pick_land_color_value": "colors my cards need",
     "home_power": "a good blocker to keep home",
+    "what_if_gain": "look-ahead: the board gets better",
+    "what_if_loss": "look-ahead: the board gets worse",
+    "what_if_known": "look-ahead was possible",
+    "pass_with_opponent_stack": "letting an opponent's spell resolve",
+    "pass_with_stack": "letting my own spell resolve",
+    "respond_to_stack": "answering my own spell",
+    "respond_to_opponent": "answering an opponent's spell",
 }
 
 

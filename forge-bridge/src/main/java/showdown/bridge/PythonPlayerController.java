@@ -142,6 +142,49 @@ public class PythonPlayerController extends PlayerControllerAi {
     // 2. What to do with priority
     // ------------------------------------------------------------------
 
+    /**
+     * The moments where an instant can really change something, so the
+     * look-ahead is worth its time (it copies the game, which is slow):
+     *   - an opponent's spell or ability is on top of the stack (answer it),
+     *   - a combat I'm part of, once attackers are declared (a trick, a Fog,
+     *     removing an attacker),
+     *   - the end of the turn right before mine (mana I kept open untaps next).
+     * Not: my own main phase, my own spell on the stack, or an opponent's quiet
+     * main phase, where nothing is happening yet.
+     */
+    private static boolean momentToReact(Game g, Player me) {
+        if (!g.getStack().isEmpty()) {
+            Player top = g.getStack().peekAbility().getActivatingPlayer();
+            return top != null && !top.equals(me);
+        }
+        forge.game.phase.PhaseType phase = g.getPhaseHandler().getPhase();
+        Player active = g.getPhaseHandler().getPlayerTurn();
+        if (phase == forge.game.phase.PhaseType.COMBAT_DECLARE_ATTACKERS
+                || phase == forge.game.phase.PhaseType.COMBAT_DECLARE_BLOCKERS) {
+            Combat combat = g.getCombat();
+            if (combat == null || combat.getAttackers().isEmpty()) {
+                return false;
+            }
+            if (me.equals(active) || !combat.getAttackersOf(me).isEmpty()) {
+                return true;
+            }
+            for (Card c : combat.getDefendersCreatures()) {
+                if (me.equals(c.getController())) {
+                    return true; // my planeswalker or battle is attacked
+                }
+            }
+            return false;
+        }
+        return phase == forge.game.phase.PhaseType.END_OF_TURN && !me.equals(active)
+                && me.equals(g.getNextPlayerAfter(active));
+    }
+
+    /** Look-ahead limits per priority stop: at most this many plays, and stop starting new ones after this long. */
+    private static final int MAX_WHAT_IFS = 8;
+    private static final long WHAT_IF_BUDGET_NS = 1_500_000_000L;
+    /** Set SHOWDOWN_NO_WHAT_IF=1 to switch the look-ahead off (to compare speed, or for old Boys). */
+    private static final boolean WHAT_IF_ON = System.getenv("SHOWDOWN_NO_WHAT_IF") == null;
+
     /** Every spell, ability and land drop this player could legally start right now. */
     private List<SpellAbility> legalPlays() {
         Player me = getPlayer();
@@ -342,15 +385,36 @@ public class PythonPlayerController extends PlayerControllerAi {
         // time. If it finds no mode worth choosing, the spell would resolve
         // doing nothing (Collective Resistance cast with no mode), so it isn't
         // offered at all.
+        //
+        // Outside my own main phase (an opponent's turn, a combat, something on
+        // the stack) we also look ahead: what would the board look like after
+        // this play, compared to passing? See WhatIf.java. Not in my main
+        // phase: there every spell would "win" against passing, and holding
+        // mana is a different question.
+        boolean lookAhead = WHAT_IF_ON && momentToReact(g, getPlayer());
+        Integer passScore = null;
+        long lookAheadStart = System.nanoTime();
+        int lookedAhead = 0;
         List<SpellAbility> offered = new ArrayList<>();
         List<Boolean> forgeOk = new ArrayList<>();
+        List<Integer> whatIf = new ArrayList<>();
         for (SpellAbility sa : plays) {
-            boolean ok = forgeWouldPlay(sa);
+            boolean worth = lookAhead && !sa.isLandAbility() && lookedAhead < MAX_WHAT_IFS
+                    && System.nanoTime() - lookAheadStart < WHAT_IF_BUDGET_NS;
+            if (worth && passScore == null) {
+                passScore = WhatIf.passScore(g, getPlayer());
+                worth = passScore != null;
+            }
+            boolean ok = forgeWouldPlay(sa, worth ? passScore : null);
+            if (worth) {
+                lookedAhead++;
+            }
             if (isModal(sa) && (sa.getChosenList() == null || sa.getChosenList().isEmpty())) {
                 continue;
             }
             offered.add(sa);
             forgeOk.add(ok);
+            whatIf.add(lastWhatIf);
         }
         plays = offered;
         if (plays.isEmpty()) {
@@ -373,6 +437,11 @@ public class PythonPlayerController extends PlayerControllerAi {
                 o.addProperty("api", sa.getApi().name()); // e.g. "ChangeZone" for Evolving Wilds
             }
             o.addProperty("forge_would_play", forgeOk.get(i));
+            if (whatIf.get(i) != null) {
+                // Look-ahead: board score after this play minus after passing
+                // (Forge's scale: a card in hand ~5, a life point 2, a 5/5 ~225).
+                o.addProperty("what_if", whatIf.get(i));
+            }
             // Everything the play does, step by step (for "role" labels in Python):
             // Lightning Bolt = [DealDamage], a Charm = the modes Forge's AI picked.
             o.add("effects", effects(sa));
@@ -478,12 +547,32 @@ public class PythonPlayerController extends PlayerControllerAi {
      * creature that isn't in combat". Land drops always count as yes.
      */
     private boolean forgeWouldPlay(SpellAbility sa) {
+        return forgeWouldPlay(sa, null);
+    }
+
+    /** Look-ahead result of the last forgeWouldPlay call (null: not asked or not possible). */
+    private Integer lastWhatIf;
+
+    /**
+     * As above; with a pass score, also look ahead (WhatIf) and leave the
+     * gain in lastWhatIf. Done here because Forge's check picks the targets
+     * and X its AI would use, and the simulation needs those.
+     */
+    private boolean forgeWouldPlay(SpellAbility sa, Integer passScore) {
+        lastWhatIf = null;
         if (sa.isLandAbility()) {
             return true;
         }
         Integer oldX = sa.getXManaCostPaid();
         try {
-            return getAi().canPlaySa(sa).willingToPlay();
+            boolean ok = getAi().canPlaySa(sa).willingToPlay();
+            if (passScore != null) {
+                Integer played = WhatIf.bestPlayScore(getGame(), getPlayer(), sa);
+                if (played != null) {
+                    lastWhatIf = played - passScore;
+                }
+            }
+            return ok;
         } catch (RuntimeException e) {
             return false; // a few cards throw here; call it a no
         } finally {
