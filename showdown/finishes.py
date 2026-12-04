@@ -293,7 +293,7 @@ class Plan:
             parts.append("doubled by " + ", ".join(sorted({d.get('name', '?') for d in self.doublers})))
         if self.combat and self.target in self.kills:
             parts.append(f"{self.combat} combat damage if they chump the biggest attackers")
-        who = " and ".join(f"{k} ({self.damage[k]} vs {self.lives[k]} life)" for k in self.kills)
+        who = " and ".join(f"{k} ({self.damage[k]} predicted damage, {self.lives[k]} life left)" for k in self.kills)
         return f"Spell finish possible: {self.attacker} could finish {who}: " + "; ".join(parts) + "."
 
 
