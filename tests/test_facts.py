@@ -120,6 +120,42 @@ class OddWordingTest(unittest.TestCase):
         self.assertNotIn("hits_all", facts.facts(aura))
 
 
+class KeywordsTakenTest(unittest.TestCase):
+    """Colossus Hammer on a flyer vs on a ground creature (Adam, 2026-12-04)."""
+    HAMMER = card("Colossus Hammer", "Artifact - Equipment", 1,
+                  "Equipped creature gets +10/+10 and loses flying.\nEquip {8}")
+    BEAR = card("Grizzly Bears", "Creature - Bear", 2, "", 2, 2)
+
+    def decision(self, *cands):
+        from showdown.boys import features
+        st = {"turn": 9, "active_player": "1-A", "phase": "MAIN1", "you": "1-A", "stack_size": 0,
+              "players": [{"name": n, "life": 40, "hand": [], "battlefield": []} for n in ("1-A", "2-B")]}
+        d = {"state": st, "source": self.HAMMER, "api": "Attach", "params": {},
+             "candidates": [dict(c, index=i, id=i + 1) for i, c in enumerate(cands)]}
+        return features.target_options(d)
+
+    def test_counts_only_keywords_the_target_has(self):
+        self.assertEqual(facts.keywords_taken(self.HAMMER, FLIER), 1)
+        self.assertEqual(facts.keywords_taken(self.HAMMER, self.BEAR), 0)
+        self.assertEqual(facts.keywords_taken(self.BEAR, FLIER), 0)   # no "loses" at all
+
+    def test_loses_all_abilities(self):
+        elk = card("Kenrith's Transformation", "Enchantment - Aura", 2,
+                   "Enchanted creature loses all abilities and is a green Elk creature with base power and toughness 3/3.")
+        self.assertEqual(facts.keywords_taken(elk, FLIER), 2)          # flying and vigilance
+        self.assertEqual(facts.keywords_taken(elk, self.BEAR), 0)
+
+    def test_target_inputs(self):
+        mine_flier, mine_bear = dict(FLIER, controller="1-A"), dict(self.BEAR, controller="1-A")
+        theirs = dict(FLIER, controller="2-B")
+        f = self.decision(mine_flier, mine_bear, theirs)
+        self.assertEqual(f[0].get("help_takes_my_keyword"), 1.0)
+        self.assertNotIn("help_takes_my_keyword", f[1])
+        self.assertEqual(f[2].get("hurt_takes_their_keyword"), 1.0)
+        brain = Brain("prime", card_memory=True)
+        self.assertLess(brain.score("target", f[0]), brain.score("target", f[1]))  # starts out preferring the bear
+
+
 class SharedLearningTest(unittest.TestCase):
     def options(self):
         return [{"spell": 1.0, **cards.features("cast", DRAWER)}, {"pass": 1.0}]

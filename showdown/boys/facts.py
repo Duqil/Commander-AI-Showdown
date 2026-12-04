@@ -211,6 +211,34 @@ def facts(card: dict) -> tuple[str, ...]:
                   int(toughness) if isinstance(toughness, (int, float)) else None)
 
 
+# Labels that are real keywords (what a creature *has*), as opposed to effects.
+KEYWORD_LABELS = set(KEYWORDS.values())
+
+
+def lost_keywords(source: dict | None) -> set[str] | None:
+    """What a source's effect takes away: {"flying"} for Colossus Hammer,
+    None (= every keyword) for "loses all abilities", empty if nothing."""
+    if not source or not source.get("oracle"):
+        return set()
+    text = _QUOTED.sub("", clean_text(source.get("name", ""), source.get("oracle", "")))
+    out: set[str] = set()
+    for m in _LOSES.finditer(text):
+        if m.group(2) == "all abilities":
+            return None
+        out.update(KEYWORDS[k] for k in re.findall(_KW, m.group(2)))
+    return out
+
+
+def keywords_taken(source: dict | None, target: dict) -> int:
+    """How many of the target's own keywords the source's effect would take away.
+    Colossus Hammer on a flyer: 1. On a creature without flying: 0."""
+    lost = lost_keywords(source)
+    if lost is not None and not lost:
+        return 0
+    has = {f for f in facts(target) if f in KEYWORD_LABELS}
+    return len(has) if lost is None else len(has & lost)
+
+
 def features(verb: str, card: dict) -> Features:
     """The shared fact features for doing ``verb`` (cast, use, attack, hurt, help, pick) with ``card``."""
     return {f"{PREFIX}{verb}:{f}": 1.0 for f in facts(card)}
