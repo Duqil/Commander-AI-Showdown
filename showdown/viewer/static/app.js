@@ -37,6 +37,10 @@ const EVENT_STYLES = {
   deal_share:   { cls: "deal", delay: 400 },          // a sharing plan for a recurring gift was announced
   deal_shared:  { cls: "deal accept", delay: 300 },   // a gift went to the next player in line
   deal_skipped: { cls: "deal break", delay: 400 },    // a gift went out of turn: the skipped player is salty
+  // Spell finishes (showdown/finishes.py): a watcher's notes, no bot sees them.
+  finish_chance: { cls: "finish chance", delay: 900 },   // spells in hand could finish someone this turn
+  finish_missed: { cls: "finish missed", delay: 300 },   // ...and the turn ended without it
+  finish:        { cls: "finish", banner: true, delay: 900 },  // a player was finished: the story of the turn
 };
 // Forge log categories that get their own pacing.
 const CATEGORY_DELAY = { TURN: 1000, PHASE: 120, MANA: 40, STATE: 150, COMBAT: 700, DAMAGE: 600 };
@@ -490,7 +494,7 @@ function stepForward() {
   app.pos++;
   appendLogLine(ev);
   const style = EVENT_STYLES[ev.kind];
-  if (style?.banner && app.speed !== Infinity) showBanner(ev.text, 2500, ev.kind === "deal_break" ? "break" : ev.kind === "deal_revenge" ? "revenge" : "");
+  if (style?.banner && app.speed !== Infinity) showBanner(ev.data?.headline || ev.text, 2500, ev.kind === "deal_break" ? "break" : ev.kind === "deal_revenge" ? "revenge" : "");
   if (ev.kind in DEAL_COLORS) playDealMoment(ev);
   if (ev.kind === "game_over") { app.playing = false; updateButtons(); showBanner(ev.text, 6000); }
   app.stepping = true; // render() may animate what changed, since we moved one step forward

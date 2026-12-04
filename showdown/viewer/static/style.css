@@ -87,6 +87,9 @@ h3 { font-size: 13px; text-transform: uppercase; letter-spacing: .05em; color: v
 .log-line .cat { color: var(--muted); font-size: 10px; text-transform: uppercase; margin-right: 4px; }
 .log-line.turn { margin-top: 8px; font-weight: 600; color: var(--accent); }
 .log-line.bot_choice { color: #9ecbff; font-style: italic; }
+.log-line.finish { color: #ffb347; font-weight: 700; }
+.log-line.finish.chance { color: #ffd479; font-weight: 600; }
+.log-line.finish.missed { color: var(--muted); font-weight: 400; font-style: italic; }
 .log-line.game_over { color: var(--good); font-weight: 700; font-size: 14px; }
 .log-line.error { color: var(--danger); }
 .log-line.deal { color: #e0b8ff; font-weight: 600; }
