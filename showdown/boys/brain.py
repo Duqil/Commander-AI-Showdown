@@ -137,6 +137,10 @@ DEFAULT_WEIGHTS = {"simple_prior": 2.0, "attack_zero_power": -3.0, "forge_sugges
                    # partner breaks the deal (deals.py). Ward we can't pay: the
                    # removal is countered. Instant removal can wait for their turn.
                    "hurt_partner": -3.0, "target_ward_unpayable": -3.0,
+                   # Taking a keyword away (facts.keywords_taken, Adam 2026-12-04): a mild,
+                   # learnable starting guess, like the look-ahead's. Rare, so it would
+                   # take ages to learn from 0. Bad on my own creature, fine on theirs.
+                   "help_takes_my_keyword": -1.5, "hurt_takes_their_keyword": 0.5,
                    "removal_ward_unpayable": -1.5, "instant_removal_no_rush": -1.0,
                    "taps_out_holding_removal": -0.75,
                    # Board wipes: worth it when the others lose more than I do.

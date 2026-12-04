@@ -83,6 +83,8 @@ LABELS = {
     "pass_with_stack": "letting my own spell resolve",
     "respond_to_stack": "answering my own spell",
     "respond_to_opponent": "answering an opponent's spell",
+    "help_takes_my_keyword": "takes a keyword away from my creature",
+    "hurt_takes_their_keyword": "takes a keyword away from their creature",
 }
 
 

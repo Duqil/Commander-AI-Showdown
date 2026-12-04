@@ -25,7 +25,7 @@ import re
 from typing import Any
 
 from showdown.bots.simple_bot import SimpleBot, full_hand_bounce
-from showdown.boys import cards, colors, combat, commander, mana, removal, threat, timing
+from showdown.boys import cards, colors, combat, commander, facts, mana, removal, threat, timing
 from showdown.deals import DEAL_TYPES, GIFT_TEXT, HURT_DAMAGE, PAY_LENGTHS, biggest_threat_card, can_hit, card_of, gift_cards, recurring_gift_cards, removal_cards, removes
 
 Features = dict[str, float]
@@ -794,6 +794,12 @@ def target_options(decision: Decision) -> list[Features]:
                                            removal.ward_unpayable(cand, players.get(you, {}),
                                                                   removal.cost_still_to_pay(decision, players.get(you, {})))),
             "target_of_leader": _flag(owner == leader),
+            # The effect takes away a keyword the target has: Colossus Hammer
+            # (+10/+10, "loses flying") on my flyer makes it bigger but easy to
+            # block; "loses indestructible" on their creature makes removal work.
+            # Read from the card text (facts.py), so it works for any such card.
+            **({"help_takes_my_keyword": _flag(mine), "hurt_takes_their_keyword": _flag(not mine)}
+               if not is_player and facts.keywords_taken(decision.get("source"), cand) else {}),
             **target_combat_features(cand, harmful, fight),
             **cards.target_features(cand, harmful, decision),  # card memory (cards.py)
         }
