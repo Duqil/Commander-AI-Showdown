@@ -21,6 +21,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from showdown.bridge.forge_process import FORGE_DATA_DIR
+from showdown.finishes import FinishWatcher, annotate
 from showdown.bridge.game_runner import GameAborted, Seat, run_game
 from showdown.run_game import DECK_DIR, REPO_ROOT, make_bot
 from showdown.stats import record_game
@@ -143,6 +144,7 @@ class GameSession:
         config = self.config
         assert config is not None
         builder = TimelineBuilder()
+        finishes = FinishWatcher()  # adds the spell-finish lines; a watcher only, no bot sees them
 
         def on_message(msg: dict) -> None:
             # Called by game_runner for every message from Forge, in this thread.
@@ -155,7 +157,7 @@ class GameSession:
                 return
             if msg.get("type") == "game_start":
                 self.status = "running"
-            for event in builder.feed(msg):
+            for event in (e for raw in builder.feed(msg) for e in finishes.with_event(raw)):
                 self.add_event(event)
                 if "state" in event and self.loading is not None:
                     self.loading = None  # the first table is here: loading is over
@@ -208,7 +210,7 @@ class GameSession:
             data = json.load(f)
         config = GameConfig(**data["config"]) if data.get("config") else None
         session = cls(config, path.name.removesuffix(".json.gz"))
-        session.events = data["events"]
+        session.events = annotate(data["events"])  # older saved games get spell-finish lines too
         session.status = "finished"
         return session
 

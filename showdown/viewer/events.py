@@ -51,6 +51,10 @@ EVENT_KINDS = {
     "deal_paid": "A bot paid the favour it promised (a removal on someone, or a gift to its partner).",
     "deal_share": "A bot announced a sharing plan: its recurring gift goes to each opponent in turn.",
     "deal_shared": "A bot gave its recurring gift to the next player in line, as planned.",
+    # Spell finishes (showdown/finishes.py, a watcher only: no bot sees these):
+    "finish_chance": "Spells in hand plus mana on the table could finish someone this turn (rough estimate).",
+    "finish_missed": "The turn ended and the possible spell finish didn't happen.",
+    "finish": "A player was finished: the story of the turn (spells, damage sources, doublers).",
     "deal_skipped": "A bot gave its recurring gift out of turn: the skipped player trusts it less.",
 }
 

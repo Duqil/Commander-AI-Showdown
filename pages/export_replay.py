@@ -33,6 +33,8 @@ import json
 import re
 from pathlib import Path
 
+from showdown.finishes import annotate
+
 from showdown.viewer.card_images import CardImages, ScryfallUnreachable
 
 REPLAY_DIR = Path(__file__).parent / "replays"
@@ -128,6 +130,7 @@ def make_replay(game_file: Path, title: str | None = None, about: str | None = N
     game["title"] = title or auto_title
     game["about"] = about if about is not None else auto_about
     game["images"] = find_image_urls(game["events"])
+    game["events"] = annotate(game["events"])  # spell-finish lines (showdown/finishes.py)
     # separators without spaces: a smaller file
     return gzip.compress(json.dumps(game, separators=(",", ":")).encode("utf-8"))
 
