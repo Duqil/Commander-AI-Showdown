@@ -25,7 +25,7 @@ bridge sends (Forge's api names, as in cards.py).
 
 from __future__ import annotations
 
-from showdown.boys import cards, colors, mana, threat
+from showdown.boys import cards, colors, mana, sides, threat
 
 # A mode's effects that leave something lasting on my side of the table.
 LASTING_ROLES = {"counters", "tokens", "animate", "steal"}
@@ -171,6 +171,7 @@ def mode_options(decision: dict, chosen: list[int]) -> tuple[list[dict], list[in
             }
             for r in roles(m):
                 f[f"mode_role:{r}"] = 1.0
+            f.update(sides.mode_features(m, decision))  # whose creatures gain/lose abilities (sides.py)
             feats.append(f)
             picks.append(m["index"])
     return feats, picks

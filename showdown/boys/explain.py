@@ -85,6 +85,12 @@ LABELS = {
     "respond_to_opponent": "answering an opponent's spell",
     "help_takes_my_keyword": "takes a keyword away from my creature",
     "hurt_takes_their_keyword": "takes a keyword away from their creature",
+    "side_loses_mine": "my creatures lose abilities",
+    "side_loses_theirs": "their creatures lose abilities",
+    "side_gains_mine": "my creatures gain keywords",
+    "side_gains_theirs": "their creatures gain keywords",
+    "evasion_gain_mine": "my creatures become hard to block",
+    "evasion_gain_theirs": "their creatures become hard to block",
 }
 
 

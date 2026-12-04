@@ -25,7 +25,7 @@ import re
 from typing import Any
 
 from showdown.bots.simple_bot import SimpleBot, full_hand_bounce
-from showdown.boys import cards, colors, combat, commander, facts, mana, removal, threat, timing
+from showdown.boys import cards, colors, combat, commander, facts, mana, removal, sides, threat, timing
 from showdown.deals import DEAL_TYPES, GIFT_TEXT, HURT_DAMAGE, PAY_LENGTHS, biggest_threat_card, can_hit, card_of, gift_cards, recurring_gift_cards, removal_cards, removes
 
 Features = dict[str, float]
@@ -240,6 +240,9 @@ def play_options(decision: Decision) -> list[Features]:
             **removal.removal_features(option, state, when["my_main"], removes),
             **removal.taps_out_holding_removal(option, state, when["my_main"], removes),
             **removal.wipe_features(option, state, decision.get("deals", {})),
+            # Abilities given or taken from a whole group of creatures, and
+            # who gets the better of it on this board (sides.py).
+            **sides.play_features(option, state),
             **(attach_features(option, state, my_turn) if is_ability else {}),
             **timing_features(option, card, is_land, is_spell, when),
             # Card memory: a learned number for this very card (cards.py).

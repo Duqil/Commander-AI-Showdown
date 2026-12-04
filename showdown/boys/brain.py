@@ -141,6 +141,12 @@ DEFAULT_WEIGHTS = {"simple_prior": 2.0, "attack_zero_power": -3.0, "forge_sugges
                    # learnable starting guess, like the look-ahead's. Rare, so it would
                    # take ages to learn from 0. Bad on my own creature, fine on theirs.
                    "help_takes_my_keyword": -1.5, "hurt_takes_their_keyword": 0.5,
+                   # Whole groups of creatures gaining or losing abilities (sides.py,
+                   # Adam 2026-12-04): learnable starting guesses, good for my side,
+                   # bad for theirs. Unblockable power (flying vs no flyer/reach) the same.
+                   "side_loses_mine": -2.0, "side_loses_theirs": 2.0,
+                   "side_gains_mine": 1.0, "side_gains_theirs": -1.0,
+                   "evasion_gain_mine": 2.0, "evasion_gain_theirs": -2.0,
                    "removal_ward_unpayable": -1.5, "instant_removal_no_rush": -1.0,
                    "taps_out_holding_removal": -0.75,
                    # Board wipes: worth it when the others lose more than I do.
