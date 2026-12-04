@@ -51,7 +51,8 @@ import java.util.Random;
 public final class BridgeMain {
     private BridgeMain() { }
 
-    private record Seat(String deckPath, boolean python) { }
+    /** lookAhead: run the "what happens if" look-ahead for this seat (off for Boys that never learned it). */
+    private record Seat(String deckPath, boolean python, boolean lookAhead) { }
 
     public static void main(String[] args) throws Exception {
         // Never open a window: we run as a background process.
@@ -66,7 +67,9 @@ public final class BridgeMain {
                 case "--seed" -> seed = Long.parseLong(args[++i]);
                 case "--seat" -> {
                     String[] parts = args[++i].split("=", 2);
-                    seats.add(new Seat(parts[0], parts.length > 1 && parts[1].equalsIgnoreCase("python")));
+                    // "python" = a Python bot with look-ahead, "python-nolook" = without it, else Forge's AI
+                    String controller = parts.length > 1 ? parts[1].toLowerCase() : "forge";
+                    seats.add(new Seat(parts[0], controller.startsWith("python"), !controller.equals("python-nolook")));
                 }
                 default -> throw new IllegalArgumentException("Unknown argument: " + args[i]);
             }
@@ -104,7 +107,8 @@ public final class BridgeMain {
                 seats = new ArrayList<>();
                 for (JsonElement e : next.getAsJsonArray("seats")) {
                     JsonObject sj = e.getAsJsonObject();
-                    seats.add(new Seat(sj.get("deck").getAsString(), sj.get("python").getAsBoolean()));
+                    boolean lookAhead = !sj.has("look_ahead") || sj.get("look_ahead").getAsBoolean();
+                    seats.add(new Seat(sj.get("deck").getAsString(), sj.get("python").getAsBoolean(), lookAhead));
                 }
                 JsonElement nextSeed = next.get("seed");
                 seed = nextSeed == null || nextSeed.isJsonNull() ? null : nextSeed.getAsLong();
@@ -137,7 +141,7 @@ public final class BridgeMain {
             String name = (i + 1) + "-" + deck.getName();
             RegisteredPlayer rp = RegisteredPlayer.forCommander(deck);
             if (seat.python()) {
-                rp.setPlayer(new PythonLobbyPlayer(name, bridge, log));
+                rp.setPlayer(new PythonLobbyPlayer(name, bridge, log, seat.lookAhead()));
             } else {
                 rp.setPlayer(GamePlayerUtil.createAiPlayer(name, i));
             }

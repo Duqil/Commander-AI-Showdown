@@ -227,6 +227,10 @@ class Brain:
     hint_dropout: float = 0.0
     temperature: float = 1.0        # higher = more random, lower = greedier
     card_memory: bool = False       # learn a number per card too (cards.py)
+    # Run Forge's "what happens if" look-ahead for this Boy (features.what_if_features).
+    # It makes games slower, so the old yardstick Boys, who never learned to use
+    # it, have it switched off in their brain file ("look_ahead": false).
+    look_ahead: bool = True
 
     def __post_init__(self) -> None:
         self._lock = threading.Lock()
@@ -343,6 +347,7 @@ class Brain:
                 "learning_rate": self.learning_rate,
                 "temperature": self.temperature,
                 "hint_dropout": self.hint_dropout,
+                "look_ahead": self.look_ahead,
                 # Expected reward: "bias" is the average, the rest add or subtract.
                 "critic": dict(sorted(((k, round(v, 4)) for k, v in self.critic.items()),
                                       key=lambda kv: -abs(kv[1]))),
@@ -380,4 +385,5 @@ class Brain:
             temperature=data.get("temperature", 1.0),
             hint_dropout=data.get("hint_dropout", 0.0),
             card_memory=data.get("card_memory", False),
+            look_ahead=data.get("look_ahead", True),
         )

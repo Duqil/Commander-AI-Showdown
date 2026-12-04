@@ -85,10 +85,12 @@ public class PythonPlayerController extends PlayerControllerAi {
     private int optionalTriggerTurn = -1;
     private static final int MAX_SAME_OPTIONAL_TRIGGER_PER_TURN = 30;
 
-    public PythonPlayerController(Game game, Player p, LobbyPlayer lp, BridgeConnection bridge, LogCursor log) {
+    public PythonPlayerController(Game game, Player p, LobbyPlayer lp, BridgeConnection bridge, LogCursor log,
+                                  boolean lookAhead) {
         super(game, p, lp);
         this.bridge = bridge;
         this.log = log;
+        this.lookAhead = lookAhead;
     }
 
     // ------------------------------------------------------------------
@@ -186,6 +188,8 @@ public class PythonPlayerController extends PlayerControllerAi {
     private static final long WHAT_IF_BUDGET_NS = 1_500_000_000L;
     /** Set SHOWDOWN_NO_WHAT_IF=1 to switch the look-ahead off (to compare speed, or for old Boys). */
     private static final boolean WHAT_IF_ON = System.getenv("SHOWDOWN_NO_WHAT_IF") == null;
+    /** This seat wants the look-ahead (Python says so per seat: old Boys never learned to use it). */
+    private final boolean lookAhead;
 
     /** Every spell, ability and land drop this player could legally start right now. */
     private List<SpellAbility> legalPlays() {
@@ -393,7 +397,7 @@ public class PythonPlayerController extends PlayerControllerAi {
         // this play, compared to passing? See WhatIf.java. Not in my main
         // phase: there every spell would "win" against passing, and holding
         // mana is a different question.
-        boolean lookAhead = WHAT_IF_ON && momentToReact(g, getPlayer());
+        boolean lookAhead = WHAT_IF_ON && this.lookAhead && momentToReact(g, getPlayer());
         Integer passScore = null;
         long lookAheadStart = System.nanoTime();
         int lookedAhead = 0;

@@ -57,6 +57,7 @@ class BoyBot(Bot):
                  seed: int | None = None) -> None:
         self.name = f"boy:{boy_name}"
         self.brain = load_brain(boy_name)
+        self.look_ahead = self.brain.look_ahead   # Forge's look-ahead for this seat (brain.py)
         self.learn = learn
         self.explore = explore
         self.rng = random.Random(seed)
