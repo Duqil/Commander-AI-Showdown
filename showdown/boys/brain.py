@@ -177,8 +177,15 @@ KIND_RATE = {"mulligan": 0.25}
 #     (It used to shrink at every single decision the card was part of, up to
 #     a hundred times a game, while each decision only moves it a little. That
 #     kept every card number near zero: after ~3,700 games the biggest was 0.1.)
+#     It was 0.5% until 2026-12-04: after ~250,000 games the biggest card
+#     number was still only 0.17 (general weights are 2 to 6), so the shrink
+#     was erasing most of what was learned. Now 0.05%.
+# Roles and card-text facts (cards.SHARED) are shared by many cards and come
+# up in almost every game, so neither of these applies to them: they learn
+# like any general weight. (Before 2026-12-04 roles were slowed down too, and
+# stayed under 0.05 after 250,000 games.)
 CARD_RATE = 0.5
-CARD_SHRINK = 0.005
+CARD_SHRINK = 0.0005
 
 DECISION_KINDS = ("mulligan", "play", "attack", "target", "pick_card", "keyword_cost", "offer_whether", "offer_type",
                   "offer", "answer", "mode")
@@ -301,7 +308,7 @@ class Brain:
                     gradient = step.options[step.picked].get(name, 0.0) - average
                     if not gradient:
                         continue
-                    if is_card:
+                    if is_card and not cards.is_shared(name):
                         w[name] = w.get(name, 0.0) + CARD_RATE * rate * gradient
                         cards_seen.add((step.kind, name))
                     else:

@@ -44,19 +44,25 @@ spells, in every deck, even cards Prime has never seen:
 
     "card:role:damage"                 casting/using something that deals damage
     "card:role:damage@combat"          ...during combat (same situations as above)
-    "card:aim:damage>creature"         aiming damage at a creature
+    "card:role_aim:damage>creature"    aiming damage at a creature
     "card:aim:lightning_bolt>player"   aiming this very card at a player
 
 A card gets every role that fits: Kolaghan's Command is "damage", "discard"
 and "recursion" (the modes Forge's AI chose for this cast), a creature with
 "when this enters, draw a card" is "draw".
+
+Card-text facts (facts.py) go one step further: labels read from the card's
+rules text ("flying", "draws", "enters_trigger"...), for every verb above:
+"card:fact:attack:flying", "card:fact:hurt:engine"... Roles and facts are
+shared by many cards, so they learn at the normal speed and never shrink;
+a card's own number learns on top of them.
 """
 
 from __future__ import annotations
 
 import re
 
-from showdown.boys import threat
+from showdown.boys import facts, threat
 from showdown.boys.combat import COMBAT_STEPS
 
 Features = dict[str, float]
@@ -101,7 +107,18 @@ def features(verb: str, card: dict, state: dict | None = None) -> Features:
     when = stage(state) if state is not None else None
     if when:
         f[f"{key}@{when}"] = 1.0
+    f.update(facts.features(verb, card))  # what its rules text says, shared with similar cards (facts.py)
     return f
+
+
+# Features shared by many cards: roles and card-text facts. They learn at the
+# normal speed and never shrink, because they come up in almost every game
+# (brain.py). Only the per-name numbers ("card:cast:sol_ring") are slow.
+SHARED = (PREFIX + "role:", PREFIX + "role_aim:", facts.PREFIX)
+
+
+def is_shared(name: str) -> bool:
+    return name.startswith(SHARED)
 
 
 def situations(state: dict) -> list[str]:
@@ -220,7 +237,7 @@ def target_features(cand: dict, harmful: bool, decision: dict | None = None) -> 
         f[f"{PREFIX}aim:{source}>{kind}"] = 1.0
     r = role(decision.get("api"), decision.get("params"))
     if r:
-        f[f"{PREFIX}aim:{r}>{kind}"] = 1.0
+        f[f"{PREFIX}role_aim:{r}>{kind}"] = 1.0
         for sit in situations(decision.get("state", {})):
-            f[f"{PREFIX}aim:{r}>{kind}@{sit}"] = 1.0
+            f[f"{PREFIX}role_aim:{r}>{kind}@{sit}"] = 1.0
     return f
