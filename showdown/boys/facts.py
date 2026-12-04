@@ -235,13 +235,31 @@ def keywords_taken(source: dict | None, target: dict) -> int:
     lost = lost_keywords(source)
     if lost is not None and not lost:
         return 0
-    has = {f for f in facts(target) if f in KEYWORD_LABELS}
+    has = current_keywords(target)   # what it has right now, if the bridge sent it
+    if has is None:
+        has = {f for f in facts(target) if f in KEYWORD_LABELS}
     return len(has) if lost is None else len(has & lost)
+
+
+def current_keywords(card: dict) -> set[str] | None:
+    """The card's keywords right now, as labels (bridge "keywords"), or None if not sent."""
+    if "keywords" not in card:
+        return None
+    return {KEYWORDS[k] for k in card["keywords"] if k in KEYWORDS}
+
+
+# Verbs about a card already on the battlefield: its keywords right now matter
+# (an attacker that lost flying doesn't fly), not the printed ones.
+ON_BOARD = ("attack", "hurt", "help")
 
 
 def features(verb: str, card: dict) -> Features:
     """The shared fact features for doing ``verb`` (cast, use, attack, hurt, help, pick) with ``card``."""
-    return {f"{PREFIX}{verb}:{f}": 1.0 for f in facts(card)}
+    fs = list(facts(card))
+    now = current_keywords(card) if verb in ON_BOARD else None
+    if now is not None:
+        fs = [f for f in fs if f not in KEYWORD_LABELS] + sorted(now)
+    return {f"{PREFIX}{verb}:{f}": 1.0 for f in fs}
 
 
 def is_fact_feature(name: str) -> bool:

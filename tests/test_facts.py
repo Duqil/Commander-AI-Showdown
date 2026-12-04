@@ -77,6 +77,32 @@ class FactsTest(unittest.TestCase):
         self.assertIn("card:fact:hurt:engine", f)            # shared with every engine
 
 
+class CurrentKeywordsTest(unittest.TestCase):
+    """The bridge sends the keywords a card has right now ("keywords")."""
+
+    def test_attack_uses_keywords_right_now(self):
+        hammered = dict(FLIER, keywords=["vigilance"])          # lost flying to Colossus Hammer
+        f = facts.features("attack", hammered)
+        self.assertNotIn("card:fact:attack:flying", f)
+        self.assertIn("card:fact:attack:vigilance", f)
+        greaves = dict(DRAWER, keywords=["haste", "shroud"])    # got them from Lightning Greaves
+        self.assertIn("card:fact:attack:haste", facts.features("attack", greaves))
+
+    def test_casting_keeps_the_printed_card(self):
+        self.assertIn("card:fact:cast:flying", facts.features("cast", dict(FLIER, keywords=[])))
+
+    def test_old_bridge_falls_back_to_printed_text(self):
+        self.assertIn("card:fact:attack:flying", facts.features("attack", FLIER))
+
+    def test_blocking_follows_current_keywords(self):
+        from showdown.boys import threat
+        bear = {"name": "Bear", "oracle": "", "power": 2, "toughness": 2}
+        self.assertFalse(threat.can_block(bear, FLIER))                          # printed flying
+        self.assertFalse(threat.can_block(bear, dict(FLIER, keywords=["flying"])))
+        self.assertTrue(threat.can_block(bear, dict(FLIER, keywords=["vigilance"])))  # lost it
+        self.assertTrue(threat.has_keyword(dict(bear, keywords=["reach"]), "reach"))
+
+
 class OddWordingTest(unittest.TestCase):
     """Wordings that look like a keyword or an effect but mean the opposite."""
 
@@ -154,6 +180,14 @@ class KeywordsTakenTest(unittest.TestCase):
         self.assertEqual(f[2].get("hurt_takes_their_keyword"), 1.0)
         brain = Brain("prime", card_memory=True)
         self.assertLess(brain.score("target", f[0]), brain.score("target", f[1]))  # starts out preferring the bear
+
+
+class LiveKeywordsTakenTest(unittest.TestCase):
+    def test_uses_keywords_right_now(self):
+        hammer = KeywordsTakenTest.HAMMER
+        self.assertEqual(facts.keywords_taken(hammer, dict(FLIER, keywords=["vigilance"])), 0)  # already lost it
+        bear_with_wings = dict(KeywordsTakenTest.BEAR, keywords=["flying"])                    # given by an aura
+        self.assertEqual(facts.keywords_taken(hammer, bear_with_wings), 1)
 
 
 class SharedLearningTest(unittest.TestCase):

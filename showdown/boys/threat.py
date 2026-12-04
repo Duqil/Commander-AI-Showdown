@@ -55,13 +55,16 @@ def untapped_blockers(player: Player) -> list[dict]:
 
 
 def has_keyword(card: dict, keyword: str) -> bool:
-    """Is ``keyword`` (e.g. "flying") one of the card's keyword lines?
+    """Does the card have ``keyword`` (e.g. "flying") right now?
 
-    Keywords sit on their own line of rules text: "Flying" or "Flying,
-    vigilance". A line like "Creatures you control have flying" doesn't
-    count, and neither does a keyword granted by another card, so this is a
-    rough guess.
+    The bridge sends the card's current keywords ("keywords"), straight from
+    Forge: they include keywords given by other cards (Lightning Greaves) and
+    leave out lost ones (a flyer wearing Colossus Hammer). Older bridges don't
+    send them; then we read the printed rules text instead, where keywords sit
+    on their own line: "Flying" or "Flying, vigilance".
     """
+    if "keywords" in card:
+        return keyword in card["keywords"]
     for line in card.get("oracle", "").lower().splitlines():
         words = [w.strip() for w in line.split("(")[0].split(",")]
         if keyword in words:
