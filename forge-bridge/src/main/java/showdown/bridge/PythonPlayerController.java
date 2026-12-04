@@ -13,6 +13,8 @@ import forge.ai.ComputerUtilMana;
 import forge.ai.PlayerControllerAi;
 import forge.game.Game;
 import forge.game.GameEntity;
+import forge.game.GameObject;
+import forge.game.ability.AbilityUtils;
 import forge.game.ability.ApiType;
 import forge.game.card.Card;
 import forge.game.card.CardCollection;
@@ -760,6 +762,40 @@ public class PythonPlayerController extends PlayerControllerAi {
                     System.err.println("[bridge] Ignoring illegal target " + i + " for " + a);
                 }
             }
+            divideEvenly(a);
+        }
+    }
+
+    /**
+     * "Distribute three +1/+1 counters among one, two or three targets":
+     * after Python picks the targets, say how much each one gets. Forge's
+     * AI does this while picking its own targets; when Python picks other
+     * targets nothing is split yet, and Forge crashes when the ability
+     * resolves (getDividedValue is null). We split the total as evenly as
+     * we can (any leftover goes to the first targets), and drop targets
+     * that would get nothing.
+     */
+    static void divideEvenly(SpellAbility a) {
+        if (!a.isDividedAsYouChoose() || a.getTargets().isEmpty()) {
+            return;
+        }
+        Integer total = a.getDividedValue();
+        if (total == null) {
+            total = AbilityUtils.calculateAmount(a.getHostCard(), a.getParam("DividedAsYouChoose"), a);
+        }
+        List<GameObject> targets = new ArrayList<>();
+        a.getTargets().forEach(targets::add);
+        if (total <= 0) {
+            return;
+        }
+        if (targets.size() > total) {
+            targets = targets.subList(0, total); // 2 counters can't go on 3 creatures
+        }
+        a.resetTargets();
+        int n = targets.size();
+        for (int i = 0; i < n; i++) {
+            a.getTargets().add(targets.get(i));
+            a.addDividedAllocation(targets.get(i), total / n + (i < total % n ? 1 : 0));
         }
     }
 
@@ -797,6 +833,7 @@ public class PythonPlayerController extends PlayerControllerAi {
                         for (GameEntity e : before) {
                             a.getTargets().add(e);
                         }
+                        divideEvenly(a);
                     }
                 }
                 ComputerUtil.playStack(sa, getPlayer(), getGame());
