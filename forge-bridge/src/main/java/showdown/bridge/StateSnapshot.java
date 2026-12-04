@@ -241,6 +241,32 @@ public final class StateSnapshot {
         }
     }
 
+    /**
+     * The keywords the card has right now, in lower case: ["flying", "trample"].
+     * Unlike the printed rules text ("oracle"), this follows the game: a flyer
+     * equipped with Colossus Hammer ("loses flying") has no "flying" here, and
+     * a creature wearing Lightning Greaves has "haste" and "shroud".
+     */
+    private static void addKeywords(JsonObject cj, Card c) {
+        try {
+            JsonArray kws = new JsonArray();
+            java.util.Set<String> seen = new java.util.HashSet<>();
+            for (forge.game.keyword.KeywordInterface ki : c.getKeywords()) {
+                forge.game.keyword.Keyword k = ki.getKeyword();
+                if (k == null || k == forge.game.keyword.Keyword.UNDEFINED) {
+                    continue;
+                }
+                String name = k.toString().toLowerCase();
+                if (!name.isEmpty() && seen.add(name)) {
+                    kws.add(name);
+                }
+            }
+            cj.add("keywords", kws);
+        } catch (RuntimeException e) {
+            // optional: without it, Python falls back to the printed text
+        }
+    }
+
     public static JsonObject card(Card c) {
         JsonObject cj = new JsonObject();
         cj.addProperty("id", c.getId());
@@ -279,6 +305,7 @@ public final class StateSnapshot {
             }
         }
         addGraveyardHints(cj, c);
+        addKeywords(cj, c);
         if (c.isCommander()) {
             cj.addProperty("commander", true);
             if (c.getOwner() != null) {

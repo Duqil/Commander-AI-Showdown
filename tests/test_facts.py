@@ -77,6 +77,32 @@ class FactsTest(unittest.TestCase):
         self.assertIn("card:fact:hurt:engine", f)            # shared with every engine
 
 
+class CurrentKeywordsTest(unittest.TestCase):
+    """The bridge sends the keywords a card has right now ("keywords")."""
+
+    def test_attack_uses_keywords_right_now(self):
+        hammered = dict(FLIER, keywords=["vigilance"])          # lost flying to Colossus Hammer
+        f = facts.features("attack", hammered)
+        self.assertNotIn("card:fact:attack:flying", f)
+        self.assertIn("card:fact:attack:vigilance", f)
+        greaves = dict(DRAWER, keywords=["haste", "shroud"])    # got them from Lightning Greaves
+        self.assertIn("card:fact:attack:haste", facts.features("attack", greaves))
+
+    def test_casting_keeps_the_printed_card(self):
+        self.assertIn("card:fact:cast:flying", facts.features("cast", dict(FLIER, keywords=[])))
+
+    def test_old_bridge_falls_back_to_printed_text(self):
+        self.assertIn("card:fact:attack:flying", facts.features("attack", FLIER))
+
+    def test_blocking_follows_current_keywords(self):
+        from showdown.boys import threat
+        bear = {"name": "Bear", "oracle": "", "power": 2, "toughness": 2}
+        self.assertFalse(threat.can_block(bear, FLIER))                          # printed flying
+        self.assertFalse(threat.can_block(bear, dict(FLIER, keywords=["flying"])))
+        self.assertTrue(threat.can_block(bear, dict(FLIER, keywords=["vigilance"])))  # lost it
+        self.assertTrue(threat.has_keyword(dict(bear, keywords=["reach"]), "reach"))
+
+
 class SharedLearningTest(unittest.TestCase):
     def options(self):
         return [{"spell": 1.0, **cards.features("cast", DRAWER)}, {"pass": 1.0}]
