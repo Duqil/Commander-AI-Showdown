@@ -25,6 +25,9 @@ Decision = dict[str, Any]
 
 class Bot:
     name = "base"
+    # Ask Forge for a "what happens if" look-ahead on this seat's plays (slower games).
+    # Only Boys use it (BoyBot reads it from the brain); SimpleBot ignores it.
+    look_ahead = False
 
     def keep_hand(self, decision: Decision) -> bool | None:
         """Mulligan. Return True to keep, False to mulligan.

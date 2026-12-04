@@ -17,18 +17,20 @@ import forge.game.player.Player;
 public class PythonLobbyPlayer extends LobbyPlayerAi {
     private final BridgeConnection bridge;
     private final PythonPlayerController.LogCursor log;
+    private final boolean lookAhead;
 
-    public PythonLobbyPlayer(String name, BridgeConnection bridge, PythonPlayerController.LogCursor log) {
+    public PythonLobbyPlayer(String name, BridgeConnection bridge, PythonPlayerController.LogCursor log, boolean lookAhead) {
         super(name, null);
         this.bridge = bridge;
         this.log = log;
+        this.lookAhead = lookAhead;
         setAiProfile("Default");
     }
 
     @Override
     public Player createIngamePlayer(Game game, int id) {
         Player player = new Player(getName(), game, id);
-        player.setFirstController(new PythonPlayerController(game, player, this, bridge, log));
+        player.setFirstController(new PythonPlayerController(game, player, this, bridge, log, lookAhead));
         return player;
     }
 }

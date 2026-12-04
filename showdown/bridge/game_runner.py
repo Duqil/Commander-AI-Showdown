@@ -30,6 +30,14 @@ from showdown.damage import DamageTracker
 from showdown.deals import DealBook
 
 
+def controller(bot) -> str:
+    """How Forge should run a seat: its own AI ("forge"), or ask Python with or
+    without the look-ahead ("python" / "python-nolook")."""
+    if bot is None:
+        return "forge"
+    return "python" if getattr(bot, "look_ahead", False) else "python-nolook"
+
+
 # A @dataclass writes __init__ and __repr__ for us from the field list.
 @dataclass
 class Seat:
@@ -240,7 +248,8 @@ class Forge:
         else:
             # Forge is waiting after its last game: tell it what to play next.
             self.conn.send({"type": "next_game", "seed": seed,
-                            "seats": [{"deck": str(Path(s.deck).resolve()), "python": s.bot is not None}
+                            "seats": [{"deck": str(Path(s.deck).resolve()), "python": s.bot is not None,
+                                       "look_ahead": bool(getattr(s.bot, "look_ahead", False))}
                                       for s in seats]})
         assert self.conn is not None and self.process is not None
         process = self.process
@@ -314,7 +323,7 @@ class Forge:
             loading(0, "Starting Java")
             self.process = start_forge(
                 server.getsockname()[1],
-                [(s.deck, "forge" if s.bot is None else "python") for s in seats],
+                [(s.deck, controller(s.bot)) for s in seats],
                 seed=seed,
                 log_file=self.forge_log,
             )

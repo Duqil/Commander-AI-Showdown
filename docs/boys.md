@@ -319,7 +319,11 @@ gains when the spell it stops was big, a removal spell when it kills something
 that matters, a cantrip about zero. When Forge's AI didn't pick targets for a
 play, up to 4 targets are tried and the best one counts. It costs time (games
 about 1.5x slower), so it only runs at those moments; set
-`SHOWDOWN_NO_WHAT_IF=1` to switch it off.
+`SHOWDOWN_NO_WHAT_IF=1` to switch it off for everyone. It also only runs for
+Boys whose brain file says `"look_ahead": true` (the default). The old
+yardstick Boys (Kaiba, Yugi, Joey, Tristan and their sparring copies) never
+learned to use it, so their files say `false`: no time spent on look-aheads
+they would ignore. Forge gets that per seat as `python` or `python-nolook`.
 
 Answering my own spell and answering an opponent's are different things:
 `respond_to_stack` and `pass_with_stack` only count my own spell or ability on
