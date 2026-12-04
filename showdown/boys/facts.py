@@ -75,19 +75,20 @@ PATTERNS = [
     ("destroys", r"\bdestroy (up to )?(\w+ )?(target|all|each)"),
     ("exiles", r"\bexile (up to )?(\w+ )?(target|all|each)"),
     ("bounces", r"return (target|all|each|up to)[^.]*to (its|their) owner'?s'? hands?"),
-    ("deals_damage", r"\bdeals? (\d+|x|that much|damage)"),
-    ("hits_all", r"\b(all|each) (other )?(creatures?|nonland permanents?|permanents?|artifacts?|enchantments?)\b"),
+    ("deals_damage", r"\bdeals? (\d+|x|that much) damage(?! to you\b)|\bdeals? damage(?! to you\b)"),
+    ("costs_me_life", r"damage to you\b|\byou lose (\d+|x|that much) life|\bpay (\d+|x) life"),
+    ("hits_all", r"(?<!for )\b(all|each) (other )?(creatures?|nonland permanents?|permanents?|artifacts?|enchantments?)\b"),
     ("each_opponent", r"\beach (opponent|player)\b"),
     ("tokens", r"\bcreate[s]? (a|an|one|two|three|four|five|x|that many|\d+)\b"),
     ("plus_counters", r"\+1/\+1 counters?"),
     ("shrinks", r"-1/-1 counters?|\bgets? -\d+/-\d+|\bget -x/-x"),
     ("pumps", r"\bgets? \+\d+/\+\d+|\bget \+x/\+x"),
     ("anthem", r"\b(other )?creatures you control (get|have)\b"),
-    ("gives_keyword", r"\b(gains?|have|has) (flying|trample|haste|lifelink|deathtouch|indestructible|hexproof|vigilance|menace)"),
+    ("gives_keyword", r"(?<!~ )\b(gains?|have|has) (flying|trample|haste|lifelink|deathtouch|indestructible|hexproof|vigilance|menace)"),
     ("tutor", r"\bsearch(es)? (your|their) library"),
     ("ramp", r"\badd \{|search(es)? your library for [^.]*\bland"),
     ("gains_life", r"\bgains? (\d+|x|that much) life"),
-    ("drains", r"\b(loses?|lose) (\d+|x|that much) life"),
+    ("drains", r"(?<!you )\b(loses?|lose) (\d+|x|that much) life"),
     ("discard", r"\bdiscards?\b"),
     ("from_graveyard", r"from (your|a|their) graveyard"),
     ("reanimates", r"from (your|a) graveyard (on)?to the battlefield"),
@@ -107,6 +108,9 @@ PATTERNS = [
     ("modal", r"\bchoose (one|two|three|any number)\b"),
 ]
 _COMPILED = [(name, re.compile(rx)) for name, rx in PATTERNS]
+_KW = "flying|trample|haste|lifelink|deathtouch|indestructible|hexproof|vigilance|menace|first strike|reach"
+_LOSES = re.compile(rf"\blos(e|es) (all abilities|(?:(?:{_KW})(?:,| and|, and)? ?)+)")
+_SELF_KEYWORD = re.compile(rf"~ (?:has|gains) ({_KW})")
 
 TYPES = {"creature": "creature", "artifact": "artifact", "enchantment": "enchantment",
          "planeswalker": "planeswalker", "instant": "instant", "sorcery": "sorcery",
@@ -135,7 +139,7 @@ def keyword_line(line: str) -> list[str] | None:
         part = part.strip()
         if not part:
             continue
-        word = re.sub(r"[\s—–-]*(\{.*|\d+.*|x\b.*|from .*|—.*)$", "", part).strip()
+        word = re.sub(r"[\s—–-]*(\{.*|\d+.*|x\b.*|from .*|for .*|—.*)$", "", part).strip()
         if word not in KEYWORDS:
             return None
         out.append(KEYWORDS[word])
@@ -174,6 +178,15 @@ def _facts(name: str, oracle: str, type_line: str, cmc: float, power: int | None
         if _ABILITY.match(line):
             add("mana_ability" if re.search(r":\s*add\b", line) else "has_ability")
     plain = _QUOTED.sub("", text)
+    # "loses flying", "loses all abilities": taking abilities away, the
+    # opposite of having them. Label it, then drop those words so they don't
+    # read as "flying" or "indestructible" (Colossus Hammer, Kenrith's Transformation).
+    if _LOSES.search(plain):
+        add("removes_abilities")
+        plain = _LOSES.sub(" ", plain)
+    # "~ has haste as long as...": a keyword of this card, not one it gives away.
+    for kw in _SELF_KEYWORD.findall(plain):
+        add(KEYWORDS[kw])
     for label, rx in _COMPILED:
         if rx.search(plain):
             add(label)

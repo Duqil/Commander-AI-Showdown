@@ -77,6 +77,49 @@ class FactsTest(unittest.TestCase):
         self.assertIn("card:fact:hurt:engine", f)            # shared with every engine
 
 
+class OddWordingTest(unittest.TestCase):
+    """Wordings that look like a keyword or an effect but mean the opposite."""
+
+    def test_loses_flying_is_not_flying(self):
+        hammer = card("Colossus Hammer", "Artifact - Equipment", 1,
+                      "Equipped creature gets +10/+10 and loses flying.\nEquip {8}")
+        f = facts.facts(hammer)
+        self.assertIn("removes_abilities", f)
+        self.assertIn("pumps", f)
+        self.assertNotIn("flying", f)
+        self.assertNotIn("gives_keyword", f)
+
+    def test_loses_indestructible_is_not_protection(self):
+        salvo = card("Rebel Salvo", "Instant", 3, "Rebel Salvo deals 5 damage to target creature or planeswalker. "
+                     "That permanent loses indestructible until end of turn.")
+        f = facts.facts(salvo)
+        self.assertIn("deals_damage", f)
+        self.assertNotIn("protects", f)
+
+    def test_damage_to_me_is_a_cost(self):
+        talisman = card("Talisman of Progress", "Artifact", 2,
+                        "{T}: Add {C}.\n{T}: Add {W} or {U}. Talisman of Progress deals 1 damage to you.")
+        arena = card("Phyrexian Arena", "Enchantment", 3,
+                     "At the beginning of your upkeep, you draw a card and you lose 1 life.")
+        for c in (talisman, arena):
+            f = facts.facts(c)
+            self.assertIn("costs_me_life", f)
+            self.assertNotIn("deals_damage", f)
+            self.assertNotIn("drains", f)
+
+    def test_own_keyword_is_not_given_away(self):
+        ghast = card("Bloodghast", "Creature - Vampire Spirit", 2,
+                     "Bloodghast can't block.\nBloodghast has haste as long as an opponent has 10 or less life.", 2, 1)
+        f = facts.facts(ghast)
+        self.assertIn("haste", f)
+        self.assertNotIn("gives_keyword", f)
+
+    def test_for_each_is_not_a_board_wipe(self):
+        aura = card("Strength of the Harvest", "Enchantment - Aura", 3,
+                    "Enchant creature\nEnchanted creature gets +1/+1 for each creature and/or enchantment you control.")
+        self.assertNotIn("hits_all", facts.facts(aura))
+
+
 class SharedLearningTest(unittest.TestCase):
     def options(self):
         return [{"spell": 1.0, **cards.features("cast", DRAWER)}, {"pass": 1.0}]
