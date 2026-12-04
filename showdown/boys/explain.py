@@ -18,7 +18,7 @@ beyond the decision in front of him.
 
 from __future__ import annotations
 
-from showdown.boys import cards
+from showdown.boys import cards, facts
 
 HINT = "simple_prior"
 
@@ -87,6 +87,11 @@ LABELS = {
 
 
 def label(name: str) -> str:
+    if facts.is_fact_feature(name):
+        # "card:fact:cast:draws" -> "card text: draws"
+        return "card text: " + name.removeprefix(facts.PREFIX).split(":", 1)[-1].replace("_", " ")
+    if cards.is_shared(name):
+        return "card role"
     if cards.is_card_feature(name):
         return "card memory"
     return LABELS.get(name, name.replace("_", " "))

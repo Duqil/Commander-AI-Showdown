@@ -12,7 +12,7 @@ from pathlib import Path
 from unittest import mock
 
 from showdown.boys import cards, features, storage
-from showdown.boys.brain import Brain, Step
+from showdown.boys.brain import CARD_SHRINK, Brain, Step
 
 
 def state(turn=5):
@@ -96,10 +96,10 @@ class RoleAndSituationTest(unittest.TestCase):
     def test_aim_features(self):
         d = {"state": state(), "source": {"name": "Lightning Bolt"}, "api": "DealDamage", "params": {}}
         face = cards.target_features({"name": "2-B", "is_player": True}, True, d)
-        self.assertEqual(face, {"card:aim:lightning_bolt>player": 1.0, "card:aim:damage>player": 1.0})
+        self.assertEqual(face, {"card:aim:lightning_bolt>player": 1.0, "card:role_aim:damage>player": 1.0})
         cmdr = cards.target_features({"name": "Zuko", "type": "Creature", "commander": True,
                                       "controller": "3-C"}, True, d)
-        self.assertIn("card:aim:damage>commander", cmdr)
+        self.assertIn("card:role_aim:damage>commander", cmdr)
         self.assertIn("card:hurt:zuko", cmdr)
         mine = cards.target_features({"name": "Elf", "type": "Creature", "controller": "1-A"}, True, d)
         self.assertIn("card:aim:lightning_bolt>mine", mine)
@@ -128,8 +128,8 @@ class CardMemoryBrainTest(unittest.TestCase):
         learned = brain.weights["play"]["card:cast:kuja_genome_sorcerer"]
         self.assertGreater(learned, 0)   # the picked card did well
         # Half speed compared with a general feature that had the same gradient.
-        # (then the once-per-game shrink of 0.5%).
-        self.assertAlmostEqual(learned, brain.weights["play"]["creature_spell"] * 0.5 * (1 - 0.005))
+        # (then the once-per-game shrink, CARD_SHRINK).
+        self.assertAlmostEqual(learned, brain.weights["play"]["creature_spell"] * 0.5 * (1 - CARD_SHRINK))
 
     def test_shrink(self):
         brain = Brain("prime", card_memory=True)
@@ -139,7 +139,7 @@ class CardMemoryBrainTest(unittest.TestCase):
         brain.games = 1
         options = features.play_options(play_decision())
         brain.learn([Step("play", options, [1 / 3] * 3, picked=0, turn=5, bonus=0.1)], reward=1.5)
-        self.assertAlmostEqual(brain.weights["play"]["card:cast:kuja_genome_sorcerer"], 1 - 0.005)
+        self.assertAlmostEqual(brain.weights["play"]["card:cast:kuja_genome_sorcerer"], 1 - CARD_SHRINK)
 
     def test_shrink_is_once_per_game(self):
         """A card in many decisions of one game shrinks once, not once per decision."""
@@ -151,7 +151,7 @@ class CardMemoryBrainTest(unittest.TestCase):
         options = features.play_options(play_decision())
         steps = [Step("play", options, [1 / 3] * 3, picked=0, turn=5, bonus=0.1) for _ in range(50)]
         brain.learn(steps, reward=1.5)
-        self.assertAlmostEqual(brain.weights["play"]["card:cast:kuja_genome_sorcerer"], 1 - 0.005)
+        self.assertAlmostEqual(brain.weights["play"]["card:cast:kuja_genome_sorcerer"], 1 - CARD_SHRINK)
 
     def test_save_and_load_keeps_cards_separate(self):
         brain = Brain("prime", card_memory=True)
