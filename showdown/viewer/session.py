@@ -157,10 +157,8 @@ class GameSession:
                 return
             if msg.get("type") == "game_start":
                 self.status = "running"
-            for event in builder.feed(msg):
+            for event in (e for raw in builder.feed(msg) for e in finishes.with_event(raw)):
                 self.add_event(event)
-                for extra in finishes.feed(event):
-                    self.add_event(extra)
                 if "state" in event and self.loading is not None:
                     self.loading = None  # the first table is here: loading is over
                     remember_loading_seconds(time.monotonic() - self._started_at)

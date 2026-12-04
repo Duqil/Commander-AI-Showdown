@@ -242,6 +242,7 @@ class Plan:
     damage: dict          # opponent -> estimated damage this turn
     kills: list[str]      # opponents it would finish
     lives: dict           # opponent -> life now
+    turn: int = 0         # the turn it was spotted
 
     @property
     def wild(self) -> float:
@@ -256,7 +257,7 @@ class Plan:
                          f"({', '.join(sorted({e.card.get('name', '?') for e in self.engines}))})")
         if self.doublers:
             parts.append("doubled by " + ", ".join(sorted({d.get('name', '?') for d in self.doublers})))
-        if self.combat:
+        if self.combat and self.target in self.kills:
             parts.append(f"{self.combat} combat damage if they chump the biggest attackers")
         who = " and ".join(f"{k} ({self.damage[k]} vs {self.lives[k]} life)" for k in self.kills)
         return f"Spell finish possible: {self.attacker} could finish {who}: " + "; ".join(parts) + "."
@@ -349,6 +350,17 @@ def best_plan(state: dict) -> Plan | None:
     return best
 
 
+def short_list(names: list[str], most: int = 6) -> str:
+    """'A ×3, B, C and 4 more': repeats counted, long lists cut short."""
+    counts: dict[str, int] = {}
+    for n in names:
+        counts[n] = counts.get(n, 0) + 1  # dicts keep the order names first appeared
+    items = [f"{n} ×{k}" if k > 1 else n for n, k in counts.items()]
+    if len(items) > most:
+        return ", ".join(items[:most]) + f" and {len(items) - most} more"
+    return ", ".join(items)
+
+
 # --- watching a game -----------------------------------------------------------
 
 LIFE_LINE = re.compile(r"^Life: (?P<who>.+?) (?P<old>-?\d+) > (?P<new>-?\d+)$")
@@ -422,12 +434,22 @@ class FinishWatcher:
                 self.check_main = False
                 plan = best_plan(self.state)
                 if plan:
+                    plan.turn = turn
                     self.chances.append(plan)
                     new.append(make_event("finish_chance", plan.describe(), turn=turn, player=plan.attacker,
                                           category="FINISH", attacker=plan.attacker, kills=plan.kills,
                                           spells=[e.name for e in plan.spells], wild=plan.wild,
                                           damage=plan.damage))
         return new
+
+    def with_event(self, ev: Event) -> list[Event]:
+        """``ev`` together with the lines it causes, in the order to show them:
+        a "didn't take it" line goes before the next turn's "Turn N" line,
+        and nothing goes after "game over"."""
+        extra = self.feed(ev)
+        if ev.get("kind") == "game_over" or (ev.get("category") == "TURN" and ev.get("kind") == "log"):
+            return extra + [ev]
+        return [ev] + extra
 
     def _controller(self, card_id: int) -> str | None:
         """Who controls this card, as of the last table we saw."""
@@ -464,9 +486,9 @@ class FinishWatcher:
         headline = f"{finisher} finished {victim}!" if finisher != victim else f"{victim} is out on their own turn!"
         bits = [headline]
         if casts:
-            bits.append(f"Spells this turn: {', '.join(casts)}.")
+            bits.append(f"Spells this turn: {short_list(casts)}.")
         if sources:
-            bits.append(f"Damage from: {', '.join(sources)}.")
+            bits.append(f"Damage from: {short_list(sources)}.")
         if s.doublers:
             bits.append(f"Doubled by {', '.join(sorted(s.doublers))}.")
         bits.append(how)
@@ -474,6 +496,8 @@ class FinishWatcher:
             bits.append(f"{start} life to {self.life.get(victim, 0)} in one turn.")
         if n_out > 1:
             bits.append(f"That's {n_out} players this turn!")
+        if any(victim in plan.kills and plan.turn == turn for plan in self.chances):
+            bits.append("The spotter saw this one coming.")
         return make_event("finish", " ".join(bits), turn=turn, player=finisher, category="FINISH", headline=headline,
                           finisher=finisher, victim=victim, spells=casts, sources=sources, wild=wild,
                           combat=combat, players_this_turn=n_out)
@@ -505,13 +529,7 @@ def annotate(events: list[Event]) -> list[Event]:
     watcher = FinishWatcher()
     out: list[Event] = []
     for ev in events:
-        extra = watcher.feed(ev)
-        if ev.get("kind") == "game_over":
-            out += extra
-            out.append(ev)
-        else:
-            out.append(ev)
-            out += extra
+        out += watcher.with_event(ev)
     for i, ev in enumerate(out):
         ev["seq"] = i
     return out

@@ -94,8 +94,8 @@ class WatcherTests(unittest.TestCase):
         st = table([BOLT], [land(1)], opp_lives=(3, 30))
         w.feed(make_event("log", "Turn 5 (1-Me)", turn=5, category="TURN"))
         w.feed(make_event("log", "1-Me's Main phase, precombat", turn=5, category="PHASE", state=st))
-        new = w.feed(make_event("log", "Turn 6 (2-Opp)", turn=6, category="TURN"))
-        self.assertEqual([e["kind"] for e in new], ["finish_missed"])
+        new = w.with_event(make_event("log", "Turn 6 (2-Opp)", turn=6, category="TURN"))
+        self.assertEqual([e["kind"] for e in new], ["finish_missed", "log"])  # missed line before "Turn 6"
 
 
 if __name__ == "__main__":
