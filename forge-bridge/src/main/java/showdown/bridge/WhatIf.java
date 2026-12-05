@@ -72,7 +72,33 @@ final class WhatIf {
      * only misses who is close to 21 commander damage, which hardly changes
      * a look-ahead; the real game is left exactly as it was.
      */
+    /**
+     * True while this thread is copying a game for a look-ahead. Our seats are
+     * {@link PythonLobbyPlayer}s, and Forge's copier keeps them (they extend
+     * Forge's AI lobby player), so without this the copy's players would be
+     * Python players too: the copy would ask Python for attacks and targets
+     * (imaginary choices the Boy then learns from) and send the copy's game log
+     * to the viewer. While copying, PythonLobbyPlayer makes plain Forge AI
+     * players instead. Scoring a board copies the game too (Forge plays out a
+     * coming combat in another copy), so {@link #score} sets it as well.
+     */
+    private static final ThreadLocal<Boolean> COPYING = ThreadLocal.withInitial(() -> false);
+
+    static boolean copying() {
+        return COPYING.get();
+    }
+
     private static GameSimulator copy(Game game, Player me) {
+        boolean was = COPYING.get();
+        COPYING.set(true);
+        try {
+            return copyOnce(game, me);
+        } finally {
+            COPYING.set(was);
+        }
+    }
+
+    private static GameSimulator copyOnce(Game game, Player me) {
         try {
             return GameSimulator.forRollout(game, me, true);
         } catch (RuntimeException e) {
@@ -146,7 +172,14 @@ final class WhatIf {
     }
 
     private static Integer score(Game copy, Player myCopy) {
-        int value = new GameStateEvaluator().getScoreForGameState(copy, myCopy).value;
+        boolean was = COPYING.get();
+        COPYING.set(true); // the evaluator copies the game to play out a coming combat
+        int value;
+        try {
+            value = new GameStateEvaluator().getScoreForGameState(copy, myCopy).value;
+        } finally {
+            COPYING.set(was);
+        }
         if (value == Integer.MIN_VALUE) {
             return null; // Forge's "could not simulate"
         }
