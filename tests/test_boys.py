@@ -14,12 +14,17 @@ from unittest import mock
 from showdown.bots.boy_bot import BoyBot
 from showdown.boys import combat, critic, features, storage, threat
 from showdown.boys.brain import Brain
-from showdown.boys.reward import CREATURE_LOST, DAMAGE_TAKEN, creature_value, game_reward, turn_bonus
+from showdown.boys.reward import CREATURE_LOST, DAMAGE_TAKEN, GOOD_ANSWER, creature_value, game_reward, turn_bonus
 
 
 def creature(cid, power, toughness=None, tapped=False, **extra):
     return {"id": cid, "name": f"C{cid}", "type": "Creature", "cmc": 2, "power": power,
             "toughness": power if toughness is None else toughness, "tapped": tapped, **extra}
+
+
+def _picked(i, options):
+    from showdown.boys.brain import Step
+    return Step(kind="play", options=list(options), picked=i, probs=[1.0 / len(options)] * len(options))
 
 
 def table(you="1-A", active="1-A", phase="MAIN1"):
@@ -796,6 +801,37 @@ class BoyBotTest(unittest.TestCase):
         bot.game_over({"winner": "2-B", "players": hit["players"]}, "1-A")
         self.assertAlmostEqual(steps[0].bonus, 0.0)
         self.assertAlmostEqual(steps[1].bonus, 6 * DAMAGE_TAKEN)
+
+    def test_good_answer_pays_my_turn_and_the_answer(self):
+        """An answer on another player's turn that the look-ahead likes pays my holding turn and the answer."""
+        from unittest import mock
+        bot = BoyBot("tester", learn=False, seed=1)
+        bot.choose_play({"state": table(), "options": []})            # my turn 5: I keep mana open
+        theirs = table(active="2-B")
+        theirs["turn"] = 6
+        answer = {"index": 0, "is_spell": True, "card": {"name": "Counter"}}
+        big, small = [{"what_if_gain": 2.0}, {"pass": 1.0}], [{"what_if_gain": 0.2}, {"pass": 1.0}]
+        pick_first = mock.patch.object(bot.brain, "choose", side_effect=lambda *a, **k: _picked(0, a[1]))
+        with mock.patch.object(features, "play_options", return_value=big), pick_first:
+            bot.choose_play({"state": theirs, "options": [answer]})   # a clear gain: counts
+        with mock.patch.object(features, "play_options", return_value=small), pick_first:
+            bot.choose_play({"state": theirs, "options": [answer]})   # too small: doesn't
+        mine = table()
+        mine["turn"] = 9
+        bot.choose_play({"state": mine, "options": []})               # next round: nothing
+        steps = list(bot.steps)
+        bot.game_over({"winner": "2-B", "players": mine["players"]}, "1-A")
+        self.assertAlmostEqual(steps[0].bonus, 2.0 * GOOD_ANSWER)
+        self.assertAlmostEqual(steps[1].bonus, 2.0 * GOOD_ANSWER)
+        self.assertAlmostEqual(steps[3].bonus, 0.0)
+        self.assertEqual(bot.result["good_answers"], 2.0)
+
+    def test_good_answer_not_on_my_own_turn(self):
+        """A play on my own turn is never a "good answer", whatever the look-ahead says."""
+        bot = BoyBot("tester", learn=False, seed=1)
+        bot.choose_play({"state": table(), "options": []})
+        bot._note_answer(table(), {"what_if_gain": 3.0})
+        self.assertEqual(bot.answers, {})
 
     def test_creature_value(self):
         self.assertEqual(creature_value({"cmc": 0, "power": 0, "toughness": 1}), 1)  # a 0/1 token
