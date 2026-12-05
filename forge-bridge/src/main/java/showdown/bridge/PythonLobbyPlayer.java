@@ -1,6 +1,7 @@
 package showdown.bridge;
 
 import forge.ai.LobbyPlayerAi;
+import forge.ai.PlayerControllerAi;
 import forge.game.Game;
 import forge.game.player.Player;
 
@@ -30,6 +31,11 @@ public class PythonLobbyPlayer extends LobbyPlayerAi {
     @Override
     public Player createIngamePlayer(Game game, int id) {
         Player player = new Player(getName(), game, id);
+        if (WhatIf.copying()) {
+            // A look-ahead copy of the game: Forge's AI plays it, Python never sees it.
+            player.setFirstController(new PlayerControllerAi(game, player, this));
+            return player;
+        }
         player.setFirstController(new PythonPlayerController(game, player, this, bridge, log, lookAhead));
         return player;
     }
