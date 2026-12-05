@@ -28,7 +28,7 @@ from showdown.bots.base import Bot, Decision
 from showdown.bots.simple_bot import own_graveyard_pick
 from showdown.boys import modes, critic, explain, features, threat
 from showdown.boys.brain import Step
-from showdown.boys.reward import (BROKE_A_DEAL, DAMAGE_TAKEN, OFFER_DECLINED, OFFER_MADE, PARTNER_BROKE_MY_DEAL,
+from showdown.boys.reward import (BROKE_A_DEAL, DAMAGE_TAKEN, GOOD_ANSWER, GOOD_ANSWER_MIN, OFFER_DECLINED, OFFER_MADE, PARTNER_BROKE_MY_DEAL,
                                   attack_bonus, creature_value, damage_weight, game_reward,
                                   mulligan_bonus, turn_bonus)
 from showdown.boys.storage import load_brain, save_brain
@@ -79,6 +79,9 @@ class BoyBot(Bot):
         # {my own turn: life I lost on other players' turns after it, until my next turn}.
         self.my_turns: list[int] = []
         self.taken: dict[int, int] = {}
+        # Good answers (reward.py, "A good answer pays too"): {my own turn: look-ahead
+        # gain of the answers I cast on other players' turns after it}.
+        self.answers: dict[int, float] = {}
         self.accepted: dict[int, Step] = {}  # deal id -> the "accept" choice that made the deal
         self.offer_steps: list[Step] = []    # the two choices behind the offer we just made
         self.offered: dict[int, Step] = {}   # deal id -> the "which deal" choice of an offer that was accepted
@@ -143,11 +146,24 @@ class BoyBot(Bot):
         if state["active_player"] == me and (not self.my_turns or self.my_turns[-1] != turn):
             self.my_turns.append(turn)
 
+    def _round_of(self, turn: int) -> int | None:
+        """The round a choice made on this turn belongs to: my own turn at or before it."""
+        i = bisect.bisect_right(self.my_turns, turn)
+        return self.my_turns[i - 1] if i else None
+
     def _damage_taken_after(self, turn: int) -> int:
         """Life lost in the round a choice made on this turn belongs to (my turn and the
         other players' turns after it)."""
-        i = bisect.bisect_right(self.my_turns, turn)
-        return self.taken.get(self.my_turns[i - 1], 0) if i else 0
+        return self.taken.get(self._round_of(turn), 0)
+
+    def _note_answer(self, state: dict, picked: dict) -> None:
+        """A play on another player's turn that the look-ahead says clearly helped."""
+        gain = picked.get("what_if_gain", 0.0)
+        if state.get("active_player") in (None, state.get("you")) or gain < GOOD_ANSWER_MIN:
+            return
+        mine = self._round_of(state.get("turn", 0))
+        if mine is not None:
+            self.answers[mine] = self.answers.get(mine, 0.0) + gain
 
     def _observe_losses(self, old: dict, new: dict, turn: int) -> None:
         """My creatures that died since my last decision (on my own turn)."""
@@ -213,7 +229,10 @@ class BoyBot(Bot):
     def choose_play(self, decision: Decision) -> int | None:
         self._observe(decision["state"])
         options = decision["options"]
-        picked = self._pick("play", features.play_options(decision), play_labels(options))
+        feats = features.play_options(decision)
+        picked = self._pick("play", feats, play_labels(options))
+        if picked < len(options):
+            self._note_answer(decision["state"], feats[picked])
         # The extra last option is "pass".
         return None if picked == len(options) else options[picked]["index"]
 
@@ -391,7 +410,9 @@ class BoyBot(Bot):
             attacked = self.attacked.get(step.turn, set())
             lost = sum(v for cid, v in self.lost.get(step.turn, {}).items() if cid not in attacked)
             step.bonus = (turn_bonus(damage, knockouts, drawn, discarded, lost)
-                          + DAMAGE_TAKEN * self._damage_taken_after(step.turn) + step.deal_bonus)
+                          + DAMAGE_TAKEN * self._damage_taken_after(step.turn)
+                          + GOOD_ANSWER * self.answers.get(self._round_of(step.turn), 0.0)
+                          + step.deal_bonus)
         damage = sum(e[0] for e in self.turn_effects.values())
         knockouts = sum(e[1] for e in self.turn_effects.values())
 
@@ -403,6 +424,7 @@ class BoyBot(Bot):
                        "advantage": advantage, "choices": len(self.steps),
                        "damage": round(damage, 2), "knockouts": knockouts,
                        "damage_taken": sum(self.taken.values()),
+                       "good_answers": round(sum(self.answers.values()), 2),
                        "drawn": sum(e[2] for e in self.turn_effects.values()),
                        "discarded": sum(e[3] for e in self.turn_effects.values())}
         self.steps = []
@@ -411,4 +433,4 @@ class BoyBot(Bot):
         self.offer_steps = []
         self.offered = {}
         self.combat_hits, self.knocked_out, self.lost, self.attacked, self.hit_weights = {}, {}, {}, {}, {}
-        self.my_turns, self.taken = [], {}
+        self.my_turns, self.taken, self.answers = [], {}, {}

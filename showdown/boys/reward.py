@@ -62,6 +62,17 @@ using it on the attacker pays. It's half of what dealing a point earns, so a
 Boy still prefers racing to turtling. Attack choices don't pay it: blocks are
 still Forge's choice, and we don't want the Boys to stop attacking.
 
+A good answer pays too (2026-12-05): GOOD_ANSWER per point of look-ahead
+gain, when I cast something on another player's turn (a counterspell,
+removal, a bounce) and the look-ahead says it clearly helped (gain of at
+least GOOD_ANSWER_MIN; features.what_if_features, capped at 3). Like damage
+taken, it goes to the choices of my own turn before it (where I chose to
+keep mana open instead of tapping out) and to my choices on the other
+players' turns after it (the answer itself). Before this, a counter that
+stopped a big creature earned nothing until the end of the game, and
+holding mana only paid when I was being attacked. Nothing here knows card
+names: the gain is Forge's board score with and without the play.
+
 Politics (deals) have their own small penalties, see "Politics" below.
 
 This is a good place to experiment. Ideas for later:
@@ -94,6 +105,8 @@ def damage_weight(threat_rank: float) -> float:
 CARD_DRAWN = 0.01
 DAMAGE_TAKEN = -0.005   # per point of life lost on other players' turns (see the notes above)
 DISCARDED = -0.03
+GOOD_ANSWER = 0.04      # per point of look-ahead gain (0..3) of an answer cast on another player's turn
+GOOD_ANSWER_MIN = 0.5   # smaller gains don't count: "clearly helped" only
 
 
 # A card lost to a mulligan (Commander's first mulligan is free, every one
