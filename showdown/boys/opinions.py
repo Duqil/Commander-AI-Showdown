@@ -70,7 +70,8 @@ def deck_names(deck: str) -> list[str]:
     return names
 
 
-KIND_OF_VERB = {"cast": "play", "use": "play", "attack": "attack", "hurt": "target", "help": "target",
+KIND_OF_VERB = {"cast": "play", "use": "play", "cast_combat": "play", "cast_respond": "play",
+                "cast_their_turn": "play", "attack": "attack", "hurt": "target", "help": "target",
                 "pick": "pick_card"}
 
 
@@ -87,7 +88,7 @@ def opinions(brain, deck: str, verb: str = "cast") -> list[tuple[str, float, flo
             continue
         fs = facts.features(verb, card)
         from_text = sum(w.get(k, 0.0) for k in fs)
-        own = w.get(f"{cards.PREFIX}{verb}:{cards.slug(name)}", 0.0)
+        own = w.get(f"{cards.PREFIX}{verb.split('_')[0]}:{cards.slug(name)}", 0.0)
         rows.append((name, from_text, own, list(facts.facts(card))))
     return rows
 

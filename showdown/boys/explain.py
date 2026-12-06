@@ -67,6 +67,8 @@ LABELS = {
     "pass_keeping_instant_mana": "keeping mana for an instant",
     "instant_speed_spell": "an instant-speed spell",
     "instant_removal_no_rush": "removal that could wait",
+    "taps_out_holding_counter_ahead": "tapping out while ahead, holding a counter",
+    "enemy_spell_only_mine": "only my own things to aim at",
     "forge_suggested": "Forge's AI suggests it",
     "ability_forge_would_play": "an ability Forge's AI would use",
     "ability": "using an ability",

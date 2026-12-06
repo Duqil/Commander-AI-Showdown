@@ -331,6 +331,22 @@ the stack (passing is nearly always right there), `respond_to_opponent` and
 `pass_with_opponent_stack` an opponent's. With one shared input, Prime learned
 "stack means pass" from his own spells and then never answered anyone.
 
+**Holding a counter while ahead.** `taps_out_holding_counter_ahead` marks a
+main-phase play that leaves too little mana for a counterspell I hold, while
+I lead the table (0.5 with a small lead, up to 1.0 with a big one; threat.table_lead).
+The leader is the one the others try to set back, so that's when a counter
+pays most. Behind, nobody bothers with me, and tapping out for a big play is
+fine: the input is simply off. Starts at -2, learnable.
+
+**Only my own things to aim at.** `enemy_spell_only_mine` marks a spell meant
+for enemies (tap, destroy, exile, damage, bounce...) whose possible targets on
+the table are all mine, like Stall Out when my creature is the only one
+around. Starts at -3 and stays learnable, not a ban: tapping my own goaded
+creature so it can't hit my partner is still a play.
+
+`SHOWDOWN_NO_HINT=1` hides SimpleBot's pick from every Boy (replays: how they
+play on their own).
+
 **Impulse draws.** "Exile the top card of your library. Until the end of your
 next turn, you may play it." Those cards run out. The bridge says which zone a
 playable card is in, so plays get `from_exile` and `land_from_exile`, and

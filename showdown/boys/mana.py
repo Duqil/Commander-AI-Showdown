@@ -83,8 +83,15 @@ def holds_counter(player: dict, exclude_id=None) -> bool:
                for c in spells_in_hand(player))
 
 
-def tap_out_features(option: dict, player: dict, my_main: bool) -> dict[str, float]:
-    """Casting this (at sorcery speed) leaves too little mana for the instant I hold."""
+def tap_out_features(option: dict, player: dict, my_main: bool, lead: float | None = None) -> dict[str, float]:
+    """Casting this (at sorcery speed) leaves too little mana for the instant I hold.
+
+    lead: None when I'm not leading the table, else my lead (threat.table_lead,
+    0..1). The leader is the one the others try to set back, so keeping a
+    counter up pays most then; when I'm behind, nobody bothers with me and
+    tapping out for a big play is fine (Adam, 2026-12-06).
+    taps_out_holding_counter_ahead: 0.5 when I lead by a little, up to 1.0 by a lot.
+    """
     card = option.get("card", {})
     if not my_main or not option.get("is_spell") or timing.instant_speed(option):
         return {}
@@ -94,8 +101,11 @@ def tap_out_features(option: dict, player: dict, my_main: bool) -> dict[str, flo
     left = untapped_mana(player) - card.get("cmc", 0) - option.get("max_x", 0)
     if left >= cheapest:
         return {}
-    return {"taps_out_holding_instant": 1.0,
-            "taps_out_holding_counter": float(holds_counter(player, exclude_id=card.get("id")))}
+    counter = holds_counter(player, exclude_id=card.get("id"))
+    out = {"taps_out_holding_instant": 1.0, "taps_out_holding_counter": float(counter)}
+    if counter and lead is not None:
+        out["taps_out_holding_counter_ahead"] = 0.5 + 0.5 * lead
+    return out
 
 
 def keep_up_on_pass(player: dict, phase: str, my_main: bool) -> dict[str, float]:

@@ -231,13 +231,15 @@ def play_options(decision: Decision) -> list[Features]:
             **x_timing_features(option, state, decision["options"]),
             "etb_no_target": etb_no_target(option),
             # Mana this turn and next (mana.py): tapping out, waiting a turn, which land.
-            **mana.tap_out_features(option, threat.me(state), when["my_main"]),
+            **mana.tap_out_features(option, threat.me(state), when["my_main"], my_lead(state)),
             **mana.combo_timing_features(option, threat.me(state), when["my_main"]),
             **(mana.land_fit(card, threat.me(state)) if is_land else {}),
             # A bounce land that would push my hand over 7 (a discard) when another land would do.
             "land_bounce_full_hand": _flag(is_land and colors.returns_a_land(card) and full_hand_bounce(threat.me(state), decision["options"])),
             # Removal: ward I can't pay, instant removal with no rush, keeping mana up, wipes (removal.py).
             **removal.removal_features(option, state, when["my_main"], removes),
+            # A spell meant for enemies (tap, destroy, damage...) whose only targets are mine.
+            "enemy_spell_only_mine": _flag(removal.only_my_targets(option, state)),
             **removal.taps_out_holding_removal(option, state, when["my_main"], removes),
             **removal.wipe_features(option, state, decision.get("deals", {})),
             # Abilities given or taken from a whole group of creatures, and
@@ -295,6 +297,12 @@ def what_if_features(option: dict) -> Features:
         "what_if_gain": max(0.0, gain),
         "what_if_loss": max(0.0, -gain),
     }
+
+
+def my_lead(state: dict) -> float | None:
+    """My lead over the table (threat.table_lead, 0..1), or None when someone else leads."""
+    leader, lead = threat.table_lead(state)
+    return lead if leader is not None and leader == state.get("you") else None
 
 
 def timing_context(state: dict, options: list[dict]) -> dict[str, Any]:
