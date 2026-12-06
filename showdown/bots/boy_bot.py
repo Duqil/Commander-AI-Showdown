@@ -22,6 +22,7 @@ Train it with: python -m showdown.batch --bots boy:Kaiba simple simple simple --
 from __future__ import annotations
 
 import bisect
+import os
 import random
 
 from showdown.bots.base import Bot, Decision
@@ -36,6 +37,8 @@ from showdown.boys.storage import load_brain, save_brain
 HAND_LIMIT = 7  # maximum hand size at the end of your turn
 DEAL_KINDS = {"offer_whether", "offer_type", "offer", "answer"}
 HINT = "simple_prior"  # SimpleBot's pick, as an input (hidden now and then while training: hint_dropout)
+# SHOWDOWN_NO_HINT=1: never show the Boys SimpleBot's pick (replays: how they play on their own).
+NO_HINT = os.environ.get("SHOWDOWN_NO_HINT") == "1"
 
 
 def play_labels(options: list[dict]) -> list[str]:
@@ -197,7 +200,7 @@ class BoyBot(Bot):
         return out
 
     def _pick(self, kind: str, options: list[features.Features], labels: list[str] | None = None) -> int:
-        if self.learn and self.brain.hint_dropout and self.rng.random() < self.brain.hint_dropout:
+        if NO_HINT or (self.learn and self.brain.hint_dropout and self.rng.random() < self.brain.hint_dropout):
             # Training without the hint now and then: decide (and learn) from
             # my own inputs, not from what SimpleBot would do.
             options = [{k: v for k, v in o.items() if k != HINT} for o in options]

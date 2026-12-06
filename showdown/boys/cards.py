@@ -56,6 +56,12 @@ rules text ("flying", "draws", "enters_trigger"...), for every verb above:
 "card:fact:attack:flying", "card:fact:hurt:engine"... Roles and facts are
 shared by many cards, so they learn at the normal speed and never shrink;
 a card's own number learns on top of them.
+
+For plays, the facts' verb also says when (fact_verb): "card:fact:cast:instant"
+in my own main phase, "card:fact:cast_combat:instant" in a combat,
+"card:fact:cast_respond:instant" with something on the stack and
+"card:fact:cast_their_turn:instant" on someone else's turn otherwise. So a
+combat trick or an answer isn't judged by how main-phase casts went.
 """
 
 from __future__ import annotations
@@ -119,6 +125,17 @@ SHARED = (PREFIX + "role:", PREFIX + "role_aim:", facts.PREFIX)
 
 def is_shared(name: str) -> bool:
     return name.startswith(SHARED)
+
+
+def fact_verb(verb: str, when: list[str]) -> str:
+    """The verb card-text facts use for a play: "cast" in my own main phase,
+    "cast_combat" in a combat, "cast_respond" with something on the stack,
+    "cast_their_turn" on someone else's turn otherwise (same for "use").
+    Responding beats combat, combat beats "their turn"."""
+    for sit in ("respond", "combat", "their_turn"):
+        if sit in when:
+            return f"{verb}_{sit}"
+    return verb
 
 
 def situations(state: dict) -> list[str]:
@@ -200,6 +217,12 @@ def play_features(option: dict, state: dict) -> Features:
     f = features(verb, card, state)
     name = slug(card.get("name", ""))
     when = situations(state)
+    timed = fact_verb(verb, when)
+    if timed != verb:
+        # Card-text opinions depend on when (2026-12-06): a cheap instant cast as an
+        # answer is judged by how answers went, not by how main-phase casts went.
+        f = {k: v for k, v in f.items() if not k.startswith(f"{facts.PREFIX}{verb}:")}
+        f.update(facts.features(timed, card))
     if name:
         for sit in when:
             f[f"{PREFIX}{verb}:{name}@{sit}"] = 1.0

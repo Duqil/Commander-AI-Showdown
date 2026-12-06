@@ -95,6 +95,7 @@ DEFAULT_WEIGHTS = {"simple_prior": 2.0, "attack_zero_power": -3.0, "forge_sugges
                    "combat_spell_in_combat": 0.6, "etb_no_target": -1.2,
                    # Mana this turn and next (mana.py, 2026-11-16).
                    "taps_out_holding_instant": -0.4, "taps_out_holding_counter": -0.4,
+                   "taps_out_holding_counter_ahead": -2.0, "enemy_spell_only_mine": -3.0,
                    "pass_keeping_instant_mana": 0.3, "engine_without_fuel_now": -0.6,
                    "fuel_before_engine": -0.5, "tapland_costs_a_play": -1.0,
                    "tapland_on_quiet_turn": 0.6, "untapped_land_on_quiet_turn": -0.3,

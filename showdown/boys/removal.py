@@ -23,7 +23,7 @@ from __future__ import annotations
 
 import re
 
-from showdown.boys import mana, threat, timing
+from showdown.boys import mana, threat, timing, facts
 
 # "Ward {2}", "Ward {1}{U}". Ward that costs life or cards isn't mana: skipped.
 _WARD = re.compile(r"\bward\s*((?:\{[^}]+\})+)", re.I)
@@ -91,6 +91,56 @@ def removal_features(option: dict, state: dict, my_main: bool, removes) -> dict[
     if my_main and timing.instant_speed(option) and not urgent(state):
         feats["instant_removal_no_rush"] = 1.0
     return feats
+
+
+# Card-text facts of a spell meant for enemies, and of one meant for friends.
+ENEMY_FACTS = {"destroys", "exiles", "bounces", "deals_damage", "shrinks", "taps_things", "restricts", "steals"}
+FRIEND_FACTS = {"pumps", "protects", "gives_keyword", "plus_counters", "untaps"}
+_TARGET = re.compile(r"\btarget ((?:nonland |nontoken |tapped |untapped )*(?:creature|artifact|enchantment|planeswalker|permanent)s?"
+                     r"(?:(?:,| or|, or) (?:creature|artifact|enchantment|planeswalker|vehicle|permanent)s?)*)([^.,;]*)")
+
+
+def only_my_targets(option: dict, state: dict) -> bool:
+    """A spell meant for enemies (tap, destroy, exile, damage...) whose targets
+    on the table right now are all mine: Stall Out with my own creature as the
+    only creature around. A learnable dislike, not a ban: tapping my own
+    goaded creature so it can't hit my partner is still a play (Adam, 2026-12-06).
+
+    Only simple cases: one "target <permanent kind>" that can't hit players,
+    no "you control" / "an opponent controls" limit, and nothing friendly on
+    the card (a pump or protection could be meant for my own creature)."""
+    card = option.get("card", {})
+    if not option.get("is_spell"):
+        return False
+    labels = set(facts.facts(card))
+    if not labels & ENEMY_FACTS or labels & FRIEND_FACTS or "hits_all" in labels:
+        return False
+    text = facts.clean_text(card.get("name", ""), card.get("oracle", "") or "")
+    if "any target" in text or re.search(r"target (player|opponent)", text):
+        return False
+    m = _TARGET.search(text)
+    if not m or re.search(r"\b(you|an opponent|your opponents) controls?\b", m.group(2)):
+        return False
+    kinds = set(re.findall(r"creature|artifact|enchantment|planeswalker|vehicle|permanent", m.group(1)))
+    nonland = "nonland" in m.group(1)
+
+    def fits(c: dict) -> bool:
+        types = (c.get("type") or "").lower()
+        if "permanent" in kinds:
+            return not (nonland and "land" in types.split())
+        return any(k in types for k in kinds)
+
+    me = state.get("you")
+    mine = theirs = 0
+    for p in state.get("players", []):
+        if p.get("lost"):
+            continue
+        n = sum(1 for c in p.get("battlefield", []) if fits(c))
+        if p.get("name") == me:
+            mine += n
+        else:
+            theirs += n
+    return mine > 0 and theirs == 0
 
 
 def urgent(state: dict) -> bool:
