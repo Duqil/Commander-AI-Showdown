@@ -266,16 +266,18 @@ class BoyBot(Bot):
         return [decision["candidates"][picked]["index"]]
 
     def _pick_several_targets(self, decision: Decision) -> list[int]:
-        """Up to N targets, one at a time: the first one always (Forge's AI
-        already said "none", which wastes the spell), then another one or
-        "stop" each time. "stop" is an input of its own (target_stop), so the
-        Boy can learn when one or two targets are enough."""
+        """Up to N targets, one at a time: each time another one or "stop".
+        "stop" is an input of its own (target_stop), so the Boy can learn when
+        one or two targets are enough. Stopping before the first one (no
+        targets at all, like Forge's AI) is "target_none": it starts strongly
+        disliked (brain.py), since it mostly wastes the spell, but stays
+        possible for the rare time it's right (Adam, 2026-12-07)."""
         cands = list(decision["candidates"])
         feats = features.target_options(decision)
         chosen: list[int] = []
         while cands and len(chosen) < decision.get("max", 1):
-            options = feats if not chosen else feats + [{"target_stop": 1.0}]
-            labels = [c.get("name", "?") for c in cands] + ([] if not chosen else ["stop"])
+            options = feats + [{"target_stop": 1.0} if chosen else {"target_none": 1.0}]
+            labels = [c.get("name", "?") for c in cands] + ["stop" if chosen else "no targets"]
             picked = self._pick("target", options, labels)
             if picked == len(cands):
                 break

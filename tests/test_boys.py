@@ -969,8 +969,13 @@ class ForgeHintDropoutTest(unittest.TestCase):
                     "min": 0, "max": 3, "suggested": [], "candidates": cands}
         for seed in range(5):
             picked = BoyBot("tester_multi", learn=False, seed=seed).choose_targets(decision)
-            self.assertTrue(1 <= len(picked) <= 3)
+            self.assertTrue(len(picked) <= 3)
             self.assertEqual(len(set(picked)), len(picked))
+        # Zero targets stays possible (learnable), just strongly disliked at first.
+        from showdown.boys.brain import Brain
+        fan = BoyBot("tester_multi", learn=False, seed=1)
+        fan.brain = Brain("tester_multi", weights={"target": {"target_none": 50.0}})
+        self.assertEqual(fan.choose_targets(decision), [])
         # Forge's AI picked some: its pick stands (multi-target is a later step).
         self.assertIsNone(BoyBot("tester_multi", learn=False, seed=1).choose_targets(
             dict(decision, suggested=[0, 1])))

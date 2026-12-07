@@ -71,6 +71,7 @@ LABELS = {
     "enemy_spell_only_mine": "only my own things to aim at",
     "forge_suggested": "Forge's AI suggests it",
     "target_stop": "enough targets already",
+    "target_none": "no targets at all",
     "ability_forge_would_play": "an ability Forge's AI would use",
     "ability": "using an ability",
     "ability_on_my_turn": "using an ability on my turn",
