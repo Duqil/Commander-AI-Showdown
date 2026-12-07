@@ -114,22 +114,52 @@ def impulse_useful(mode: dict, decision: dict) -> bool:
     return max(impulse_chances(mode, decision)) > 0
 
 
+def can_work(mode: dict, decision: dict, chosen: list[int] = ()) -> bool:
+    """Can this mode work right now, on top of the modes already chosen?
+
+    A mode needs something to target (no artifact to destroy means "destroy
+    target artifact" can't be chosen), and a Spree mode's extra cost must fit
+    in the mana left after the spell and the modes already chosen. Otherwise
+    the cast fails and the card bounces back to hand, so it isn't offered.
+    (The bridge sends has_targets, extra_cost and mana_budget; old logs
+    without them count as "it works".)"""
+    if not mode.get("has_targets", True):
+        return False
+    budget = decision.get("mana_budget")
+    if budget is None:
+        return True
+    by_index = {m["index"]: m for m in decision.get("modes", [])}
+    spent = sum(by_index[i].get("extra_cost", 0) for i in chosen if i in by_index)
+    return spent + mode.get("extra_cost", 0) <= budget
+
+
+def workable(decision: dict) -> list[dict]:
+    """The modes that could work right now (all of them if none could: then
+    the bridge keeps Forge's pick anyway)."""
+    modes = decision.get("modes", [])
+    ok = [m for m in modes if can_work(m, decision)]
+    return ok or modes
+
+
 def simple_pick(decision: dict) -> list[int] | None:
     """SimpleBot's modes: Forge's pick, except a "play it soon" exile goes only
     when the card could be used (now, or next turn if it lasts that long);
     otherwise a lasting mode (counter, token) takes its place. None = Forge's pick."""
-    modes = decision.get("modes", [])
+    modes = workable(decision)
     lo, hi = decision.get("min", 1), decision.get("max", 1)
     if not modes or hi <= 0:
         return None
     forge = list(decision.get("suggested", []))
     by_index = {m["index"]: m for m in modes}
     useful = {m["index"]: not is_impulse(m) or impulse_useful(m, decision) for m in modes}
-    if forge and all(useful.get(i, True) for i in forge) and len(forge) >= min(hi, len(modes)):
+    if forge and all(useful.get(i, False) for i in forge) and len(forge) >= min(hi, len(modes)):
         return None  # Forge's pick is fine
     # Up to "max" modes: lasting ones first, then useful others, Forge's picks first among equals.
     ranked = sorted(modes, key=lambda m: (not useful[m["index"]], not lasting(m), m["index"] not in forge, m["index"]))
-    picked = [m["index"] for m in ranked if useful[m["index"]]][:hi]
+    picked: list[int] = []
+    for m in ranked:  # useful ones in order, while their extra costs still fit
+        if useful[m["index"]] and len(picked) < hi and can_work(m, decision, picked):
+            picked.append(m["index"])
     if len(picked) < lo:  # must choose more: add the rest in the same order
         picked += [m["index"] for m in ranked if m["index"] not in picked][:lo - len(picked)]
     if sorted(picked) == sorted(forge):
@@ -153,6 +183,12 @@ def mode_options(decision: dict, chosen: list[int]) -> tuple[list[dict], list[in
     if len(chosen) < hi:
         for m in modes:
             if m["index"] in chosen:
+                continue
+            # Skip a mode that can't work (no target, extra cost too high),
+            # unless I must still choose and nothing else is left.
+            if not can_work(m, decision, chosen) and (
+                    len(chosen) >= lo or any(can_work(o, decision, chosen) for o in modes
+                                             if o["index"] not in chosen)):
                 continue
             impulse = is_impulse(m)
             now, nxt = impulse_chances(m, decision) if impulse else (0.0, 0.0)

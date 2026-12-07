@@ -297,13 +297,21 @@ class SimpleBot(Bot):
                 return True
             return not threat.killer_blockers(player, creature.get("power", 0), creature.get("toughness", 0), creature)
 
+        # Attack taxes (Ghostly Prison): only attacks we can pay for. Biggest
+        # creatures get the mana first.
+        tax_left = decision.get("mana_open")
+        if tax_left is None:
+            tax_left = mana.untapped_mana(self.me(decision))
         attacks: dict[str, int] = {}
-        for creature in decision["attackers"]:
+        for creature in sorted(decision["attackers"], key=lambda c: -c.get("power", 0)):
             if creature.get("power", 0) < 2:
                 continue
             for target in targets:
-                if target["index"] in creature["can_attack"] and safe_enough(creature, target["name"]):
+                tax = int(creature.get("attack_tax", {}).get(str(target["index"]), 0))
+                if (target["index"] in creature["can_attack"] and tax <= tax_left
+                        and safe_enough(creature, target["name"])):
                     attacks[str(creature["id"])] = target["index"]
+                    tax_left -= tax
                     break
         return attacks
 

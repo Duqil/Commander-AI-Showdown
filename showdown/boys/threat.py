@@ -14,6 +14,8 @@ the Boys do better or worse.
 
 from __future__ import annotations
 
+import re
+
 from typing import Any
 
 Player = dict[str, Any]
@@ -152,6 +154,32 @@ def game_round(state: State) -> int:
 def total_board_power(state: State) -> int:
     """Power of every creature on the table: how much fighting there is to deal about."""
     return sum(board_power(p) for p in state.get("players", []))
+
+
+def can_block_next_turn(card: dict) -> bool:
+    """Will this creature be around to block on the other players' turns?
+    Not if it "can't block", or it's sacrificed at the end of this turn."""
+    text = (card.get("oracle") or "").lower()
+    return "can't block" not in text and not re.search(r"at the beginning of (the|your) end step, sacrifice (it|this)", text)
+
+
+def blocks_can_save_me(state: State) -> bool:
+    """Am I in lethal range next round, AND could my blockers keep me alive?
+
+    In range: all opponents together hit for at least my life with their
+    creatures now. Saved: each of my creatures that could block stops one of
+    their attackers (the biggest ones first), and what's left is less than my
+    life. When it's hopeless (too much even with every blocker) or I'm safe
+    anyway, this is False: staying home only matters in between."""
+    my = me(state)
+    life = my.get("life", STARTING_LIFE)
+    hits = sorted((max(0, c.get("power", 0)) for p in opponents(state) for c in creatures(p)
+                   if c.get("power", 0) > 0 and "defender" not in (c.get("oracle") or "").lower()),
+                  reverse=True)
+    if sum(hits) < life:
+        return False
+    blockers = sum(1 for c in creatures(my) if can_block_next_turn(c))
+    return sum(hits[blockers:]) < life
 
 
 def opponents(state: State) -> list[Player]:

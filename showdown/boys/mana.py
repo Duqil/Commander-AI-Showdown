@@ -118,33 +118,102 @@ def keep_up_on_pass(player: dict, phase: str, my_main: bool) -> dict[str, float]
     return {"pass_keeping_instant_mana": 1.0}
 
 
-def combo_timing_features(option: dict, player: dict, my_main: bool) -> dict[str, float]:
-    """Engine and fuel: better cast together next turn than apart now?
+def castable_engines(player: dict, exclude_id=None) -> list[tuple[dict, int]]:
+    """Engines I could cast: spells in my hand, and my commanders waiting in
+    the command zone (with the commander tax added). (card, mana value)."""
+    have = colors.available(player)
+    out = []
+    for c in spells_in_hand(player) + [c for c in player.get("command", []) if c.get("commander")]:
+        if c.get("id") == exclude_id or "Instant" in c.get("type", "") or not commander.engine_types(c):
+            continue
+        if colors.castable_by(c, have):
+            out.append((c, c.get("cmc", 0) + c.get("commander_tax", 0)))
+    return out
 
-    engine_without_fuel_now: this card rewards a kind of spell I hold, but
-      after casting it I couldn't cast any of them this turn, and next turn
-      I could cast it AND one of them.
-    fuel_before_engine: this spell would feed an engine in my hand that I
+
+def combo_timing_features(option: dict, player: dict, my_main: bool) -> dict[str, float]:
+    """Engine first, then the spells it powers up (Adam, 2026-12-07).
+
+    An "engine" is a permanent whose text rewards spells I cast afterwards:
+    "the first instant or sorcery spell you cast each turn has casualty 2",
+    "whenever you cast a modal spell", "the second spell you cast each turn
+    costs {2} less". Cast after the engine, a spell gets the bonus; cast
+    before, the bonus is lost. Read from card text, never from card names.
+
+    engine_first_fits: this card is an engine, and after it I can still pay
+      for a spell in my hand that it powers up, this turn.
+    fuel_before_engine_fits: this spell would be powered up by an engine I
+      could cast first (in hand or my commander), and both fit this turn.
+    engine_early: this card is an engine; the spells it powers up don't fit
+      after it this turn, but next turn they get the bonus.
+    fuel_while_engine_waits: this spell would be powered up by an engine I
       can't cast together with it now, but could next turn.
+
+    All four are learnable starting likes and dislikes (brain.py), not rules.
+    (They replace engine_without_fuel_now / fuel_before_engine, which said
+    "wait and cast the engine together with its spells next turn".)
     """
     card = option.get("card", {})
     if not my_main or not option.get("is_spell"):
         return {}
     now = untapped_mana(player)
     later = mana_next_turn(player)
-    cost = card.get("cmc", 0) + option.get("max_x", 0)
+    cost = card.get("cmc", 0) + card.get("commander_tax", 0) + option.get("max_x", 0)
     others = [c for c in spells_in_hand(player) if c.get("id") != card.get("id")]
     feats: dict[str, float] = {}
     kinds = commander.engine_types(card) if "Instant" not in card.get("type", "") else set()
     if kinds:
         fuel = [c.get("cmc", 0) for c in others if commander.feeds(c, kinds)]
-        if fuel and now - cost < min(fuel) <= later - card.get("cmc", 0):
-            feats["engine_without_fuel_now"] = 1.0
-    engines = [c for c in others if commander.engine_types(c) and commander.feeds(card, commander.engine_types(c))]
-    if any(e.get("cmc", 0) + card.get("cmc", 0) > now and e.get("cmc", 0) + card.get("cmc", 0) <= later
-           for e in engines):
-        feats["fuel_before_engine"] = 1.0
+        if fuel and cost + min(fuel) <= now:
+            feats["engine_first_fits"] = 1.0
+        elif fuel and min(fuel) <= later:
+            feats["engine_early"] = 1.0
+    engines = [cmc for e, cmc in castable_engines(player, exclude_id=card.get("id"))
+               if commander.feeds(card, commander.engine_types(e))]
+    if any(e + cost <= now for e in engines):
+        feats["fuel_before_engine_fits"] = 1.0
+    elif any(e + card.get("cmc", 0) <= later for e in engines):  # not now, but next turn
+        feats["fuel_while_engine_waits"] = 1.0
     return feats
+
+
+# "Creatures can't attack you unless their controller pays {2} for each
+# creature they control that's attacking you" (Ghostly Prison, Propaganda...).
+ATTACK_TAX = re.compile(r"can't attack you[^.]*?unless (?:their|its) controller pays \{(\d+)\}", re.IGNORECASE)
+
+
+def attack_tax_on(opponent: dict) -> int:
+    """Mana per attacking creature to attack this opponent (read from card text)."""
+    return sum(int(m.group(1)) for c in opponent.get("battlefield", [])
+               for m in ATTACK_TAX.finditer(c.get("oracle") or ""))
+
+
+def eats_attack_tax(option: dict, state: dict) -> dict[str, float]:
+    """Before combat on my turn: would this spell leave too little mana to pay
+    the attack tax for even one of my ready attackers, when I could pay it
+    now? (Adam, 2026-12-07: taxes make a player think ahead in main phase 1.)
+
+    spell_eats_attack_tax: a learnable small dislike (brain.py), since the
+      spell can still be the better play.
+    """
+    card = option.get("card", {})
+    if not option.get("is_spell") or state.get("phase") != "MAIN1" or state.get("active_player") != state.get("you"):
+        return {}
+    me = next((p for p in state["players"] if p["name"] == state["you"]), {})
+    ready = [c for c in me.get("battlefield", []) if "Creature" in c.get("type", "")
+             and not c.get("tapped") and not c.get("sick") and c.get("power", 0) > 0]
+    if not ready:
+        return {}
+    taxes = [attack_tax_on(p) for p in state["players"] if p["name"] != state["you"] and not p.get("lost")]
+    taxes = [t for t in taxes if t > 0]
+    if not taxes:
+        return {}
+    now = untapped_mana(me)
+    left = now - card.get("cmc", 0) - card.get("commander_tax", 0) - option.get("max_x", 0)
+    need = min(taxes)
+    if now >= need > left:
+        return {"spell_eats_attack_tax": 1.0}
+    return {}
 
 
 def land_fit(land: dict, player: dict) -> dict[str, float]:

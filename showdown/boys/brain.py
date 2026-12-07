@@ -99,8 +99,15 @@ DEFAULT_WEIGHTS = {"simple_prior": 2.0, "attack_zero_power": -3.0, "forge_sugges
                    # Mana this turn and next (mana.py, 2026-11-16).
                    "taps_out_holding_instant": -0.4, "taps_out_holding_counter": -0.4,
                    "taps_out_holding_counter_ahead": -2.0, "enemy_spell_only_mine": -3.0,
-                   "pass_keeping_instant_mana": 0.3, "engine_without_fuel_now": -0.6,
-                   "fuel_before_engine": -0.5, "tapland_costs_a_play": -1.0,
+                   "pass_keeping_instant_mana": 0.3,
+                   # Engine first (mana.combo_timing_features, Adam 2026-12-07): cast
+                   # what powers up my spells before those spells.
+                   "engine_first_fits": 1.0, "fuel_before_engine_fits": -1.0,
+                   "engine_early": 0.5, "fuel_while_engine_waits": -0.5,
+                   "tapland_costs_a_play": -1.0,
+                   # Attacks (2026-12-07): paying attack taxes eats mana (learnable),
+                   # and a mild pull to stay home when blocking could keep me alive.
+                   "attack_tax": -0.5, "home_blocks_save_me": 0.8, "spell_eats_attack_tax": -0.3,
                    "tapland_on_quiet_turn": 0.6, "untapped_land_on_quiet_turn": -0.3,
                    "gang_against_runaway": 2.0, "accept_against_runaway": 2.0,
                    # Deals v3 (2026-11-18): who gains more from a deal (threat.deal_gains).
