@@ -65,6 +65,9 @@ DEFAULT_WEIGHTS = {"simple_prior": 2.0, "attack_zero_power": -3.0, "forge_sugges
                    # disliked (still learnable: sometimes it pays). Moving your own
                    # creature (blink, bounce) is a separate feature, "move_mine".
                    "hurt_mine": -2.0,
+                   # "Up to N targets" and picking none at all mostly wastes the
+                   # spell: starts strongly disliked, learnable (boy_bot.py).
+                   "target_none": -4.0,
                    # Playing a bounce land as your only land wastes the land drop.
                    "land_bounces_itself": -3.0,
                    # A mild starting liking for casting the commander, which is
@@ -232,6 +235,10 @@ class Brain:
     # is hidden, so the Boy has to decide with his own inputs (Adam, 2026-11-24).
     # Tests and replays never hide it. 0 = always shown.
     hint_dropout: float = 0.0
+    # The same for Forge's AI's pick ("forge_suggested"), one share per kind of
+    # decision, e.g. {"target": 0.33}: handing Forge's decisions over to the Boy
+    # bit by bit (Adam, 2026-12-07). Kinds not listed: always shown.
+    forge_hint_dropout: dict[str, float] = field(default_factory=dict)
     temperature: float = 1.0        # higher = more random, lower = greedier
     card_memory: bool = False       # learn a number per card too (cards.py)
     # Run Forge's "what happens if" look-ahead for this Boy (features.what_if_features).
@@ -354,6 +361,7 @@ class Brain:
                 "learning_rate": self.learning_rate,
                 "temperature": self.temperature,
                 "hint_dropout": self.hint_dropout,
+                "forge_hint_dropout": dict(self.forge_hint_dropout),
                 "look_ahead": self.look_ahead,
                 # Expected reward: "bias" is the average, the rest add or subtract.
                 "critic": dict(sorted(((k, round(v, 4)) for k, v in self.critic.items()),
@@ -391,6 +399,7 @@ class Brain:
             learning_rate=data.get("learning_rate", 0.1),
             temperature=data.get("temperature", 1.0),
             hint_dropout=data.get("hint_dropout", 0.0),
+            forge_hint_dropout=dict(data.get("forge_hint_dropout", {})),
             card_memory=data.get("card_memory", False),
             look_ahead=data.get("look_ahead", True),
         )
