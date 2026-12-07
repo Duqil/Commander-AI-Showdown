@@ -39,6 +39,9 @@ DEAL_KINDS = {"offer_whether", "offer_type", "offer", "answer"}
 HINT = "simple_prior"  # SimpleBot's pick, as an input (hidden now and then while training: hint_dropout)
 # SHOWDOWN_NO_HINT=1: never show the Boys SimpleBot's pick (replays: how they play on their own).
 NO_HINT = os.environ.get("SHOWDOWN_NO_HINT") == "1"
+FORGE_HINT = "forge_suggested"  # Forge's AI's pick, as an input (hidden now and then: forge_hint_dropout)
+# SHOWDOWN_NO_FORGE_HINT=1: never show the Boys Forge's pick either.
+NO_FORGE_HINT = os.environ.get("SHOWDOWN_NO_FORGE_HINT") == "1"
 
 
 def play_labels(options: list[dict]) -> list[str]:
@@ -204,6 +207,10 @@ class BoyBot(Bot):
             # Training without the hint now and then: decide (and learn) from
             # my own inputs, not from what SimpleBot would do.
             options = [{k: v for k, v in o.items() if k != HINT} for o in options]
+        forge_share = self.brain.forge_hint_dropout.get(kind, 0.0)
+        if NO_FORGE_HINT or (self.learn and forge_share and self.rng.random() < forge_share):
+            # The same for Forge's AI's pick (targets first: Adam, 2026-12-07).
+            options = [{k: v for k, v in o.items() if k != FORGE_HINT} for o in options]
         step = self.brain.choose(kind, options, self.rng, explore=self.explore)
         step.turn = self.last_state.get("turn", 0) if self.last_state else 0
         if self.deck is None and self.last_state:
@@ -241,13 +248,40 @@ class BoyBot(Bot):
 
     def choose_targets(self, decision: Decision) -> list[int] | None:
         self._observe(decision["state"])
-        if decision.get("max", 1) != 1 or not decision["candidates"]:
-            # Several targets at once: Forge's AI, except "up to N cards from
-            # your own graveyard", where Forge's AI picks none (see SimpleBot).
-            return own_graveyard_pick(decision)
+        if not decision["candidates"]:
+            return None
+        if decision.get("max", 1) != 1:
+            # Several targets at once: Forge's AI for now, except "up to N cards
+            # from your own graveyard", where Forge's AI picks none (see SimpleBot).
+            graveyard = own_graveyard_pick(decision)
+            if graveyard is not None:
+                return graveyard
+            if decision.get("suggested"):
+                return None
+            # Forge's AI picked nobody for "up to N targets" (Wicked Slumber cast
+            # at no one while three players had creatures): then I pick them.
+            return self._pick_several_targets(decision)
         picked = self._pick("target", features.target_options(decision),
                             [c.get("name", "?") for c in decision["candidates"]])
         return [decision["candidates"][picked]["index"]]
+
+    def _pick_several_targets(self, decision: Decision) -> list[int]:
+        """Up to N targets, one at a time: the first one always (Forge's AI
+        already said "none", which wastes the spell), then another one or
+        "stop" each time. "stop" is an input of its own (target_stop), so the
+        Boy can learn when one or two targets are enough."""
+        cands = list(decision["candidates"])
+        feats = features.target_options(decision)
+        chosen: list[int] = []
+        while cands and len(chosen) < decision.get("max", 1):
+            options = feats if not chosen else feats + [{"target_stop": 1.0}]
+            labels = [c.get("name", "?") for c in cands] + ([] if not chosen else ["stop"])
+            picked = self._pick("target", options, labels)
+            if picked == len(cands):
+                break
+            chosen.append(cands.pop(picked)["index"])
+            feats.pop(picked)
+        return chosen
 
     def choose_mode(self, decision: Decision) -> list[int] | None:
         """Modes one at a time: each step picks a mode not chosen yet, or "stop"

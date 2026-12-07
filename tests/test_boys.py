@@ -937,3 +937,40 @@ class HintDropoutTest(unittest.TestCase):
             hidden = "simple_prior" not in bot.steps[-1].options[0]
             self.assertEqual(hidden, expect_hidden)
         self.assertEqual(Brain.from_dict(Brain("x", hint_dropout=0.33).to_dict()).hint_dropout, 0.33)
+
+
+class ForgeHintDropoutTest(unittest.TestCase):
+    """Handing Forge's target picks over to the Boy (Adam, 2026-12-07)."""
+
+    def test_forge_hint_hidden_only_for_listed_kinds_while_learning(self):
+        from showdown.bots.boy_bot import BoyBot
+        from showdown.boys.brain import Brain
+        options = [{"a": 1.0, "forge_suggested": 1.0}, {"b": 1.0}]
+        for learn, kind, expect_hidden in ((True, "target", True), (False, "target", False),
+                                           (True, "pick_card", False)):
+            bot = BoyBot("tester_forge", learn=learn, seed=1)
+            bot.brain = Brain("tester_forge", forge_hint_dropout={"target": 1.0})
+            bot._pick(kind, options)
+            self.assertEqual("forge_suggested" not in bot.steps[-1].options[0], expect_hidden)
+        saved = Brain.from_dict(Brain("x", forge_hint_dropout={"target": 0.33}).to_dict())
+        self.assertEqual(saved.forge_hint_dropout, {"target": 0.33})
+        self.assertEqual(Brain.from_dict(Brain("y").to_dict()).forge_hint_dropout, {})
+
+    def test_up_to_n_targets_never_zero_when_forge_picks_none(self):
+        # "Tap up to three target creatures" (Wicked Slumber): Forge's AI picked
+        # nobody, so the spell did nothing. Now the Boy picks at least one.
+        from showdown.bots.boy_bot import BoyBot
+        state = table()
+        cands = [dict(c, controller=p["name"], is_player=False, zone="Battlefield")
+                 for p in state["players"] if p["name"] != "1-A" for c in p["battlefield"]]
+        cands = [dict(c, index=i) for i, c in enumerate(cands)]
+        decision = {"kind": "choose_targets", "state": state, "api": "Tap",
+                    "description": "tap up to three target creatures", "params": {}, "sub_apis": [],
+                    "min": 0, "max": 3, "suggested": [], "candidates": cands}
+        for seed in range(5):
+            picked = BoyBot("tester_multi", learn=False, seed=seed).choose_targets(decision)
+            self.assertTrue(1 <= len(picked) <= 3)
+            self.assertEqual(len(set(picked)), len(picked))
+        # Forge's AI picked some: its pick stands (multi-target is a later step).
+        self.assertIsNone(BoyBot("tester_multi", learn=False, seed=1).choose_targets(
+            dict(decision, suggested=[0, 1])))

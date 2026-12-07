@@ -70,6 +70,7 @@ LABELS = {
     "taps_out_holding_counter_ahead": "tapping out while ahead, holding a counter",
     "enemy_spell_only_mine": "only my own things to aim at",
     "forge_suggested": "Forge's AI suggests it",
+    "target_stop": "enough targets already",
     "ability_forge_would_play": "an ability Forge's AI would use",
     "ability": "using an ability",
     "ability_on_my_turn": "using an ability on my turn",
