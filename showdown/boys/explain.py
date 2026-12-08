@@ -95,6 +95,11 @@ LABELS = {
     "side_gains_theirs": "their creatures gain keywords",
     "evasion_gain_mine": "my creatures become hard to block",
     "evasion_gain_theirs": "their creatures become hard to block",
+    "land_unlocks_play": "this land lets me cast more this turn",
+    "land_unlocks_commander": "this land lets me cast my commander",
+    "spell_discounted": "cheaper right now",
+    "discount_enabler_first_fits": "makes a spell in my hand cheaper, both fit",
+    "discount_waits_for_enabler": "would be cheaper after another card",
 }
 
 
