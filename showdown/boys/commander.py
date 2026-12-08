@@ -23,11 +23,19 @@ import re
 
 from showdown.boys import threat
 
-# "the first instant or sorcery spell you cast", "whenever you cast a noncreature spell"
+# "the first instant or sorcery spell you cast", "whenever you cast a noncreature spell",
+# "whenever you cast a modal spell" (Riku), and engines that reward the next
+# spell of the turn, whatever it is: "the second spell you cast each turn costs
+# {2} less" (Alisaie), "whenever you cast your second spell each turn".
 ENGINE = re.compile(
-    r"(instant or sorcery|noncreature|creature|artifact|enchantment|equipment|legendary)\s+spells?\s+you\s+cast"
-    r"|whenever you cast an? (instant or sorcery|noncreature|creature|artifact|enchantment|equipment|legendary)?\s*spell",
+    r"(instant or sorcery|noncreature|creature|artifact|enchantment|equipment|legendary|modal)\s+spells?\s+you\s+cast"
+    r"|whenever you cast an? (instant or sorcery|noncreature|creature|artifact|enchantment|equipment|legendary|modal)?\s*spell"
+    r"|(?:first|second|next) (spell) you cast|whenever you cast your (?:first|second|next) (spell)",
     re.IGNORECASE)
+
+# A "choose one" kind of spell (charms, Spree, Escalate): it sets off "whenever
+# you cast a modal spell".
+MODAL = re.compile(r"choose (?:one|two|three|up to|any number)|\bspree\b|\bescalate\b", re.IGNORECASE)
 
 
 def traits(card: dict) -> dict[str, float]:
@@ -72,7 +80,8 @@ def engine_types(card: dict) -> set[str]:
     """Which spells the commander rewards: e.g. {"instant", "sorcery"} or {"noncreature"}."""
     found: set[str] = set()
     for m in ENGINE.finditer(card.get("oracle") or ""):
-        kind = (m.group(1) or m.group(2) or "any").lower()
+        kind = next((g for g in m.groups() if g), "any").lower()
+        kind = "any" if kind == "spell" else kind
         found |= {"instant", "sorcery"} if kind == "instant or sorcery" else {kind}
     return found
 
@@ -84,6 +93,8 @@ def feeds(spell_card: dict, kinds: set[str]) -> bool:
         if kind == "any" or kind in ctype:
             return True
         if kind == "noncreature" and "creature" not in ctype and "land" not in ctype:
+            return True
+        if kind == "modal" and "land" not in ctype and MODAL.search(spell_card.get("oracle") or ""):
             return True
     return False
 

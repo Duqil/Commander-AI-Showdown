@@ -332,6 +332,7 @@ class BoyBot(Bot):
             if target is not None:
                 attacks[str(attacker["id"])] = target
                 self.attacked.setdefault(step.turn, set()).add(attacker["id"])
+                ctx["tax_left"] -= features.attack_tax(attacker, target)  # mana left for the next ones
         state = decision["state"]
         self.hit_weights[state.get("turn", 0)] = {
             p["name"]: damage_weight(threat.threat_rank(state, p["name"]))

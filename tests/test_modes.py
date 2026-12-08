@@ -72,5 +72,30 @@ class ModeTest(unittest.TestCase):
         self.assertTrue(all(i in (0, 1, 2) for i in chosen))
 
 
+    def test_modes_that_cant_work_are_not_offered(self):
+        # The replays (2026-12-07): "destroy target artifact" with no artifact
+        # around, and both Spree modes with mana for one: the cast failed and
+        # the card went back to hand, turn after turn.
+        dmg = {"index": 0, "description": "3 damage to target creature.", "effects": [{"api": "DealDamage"}],
+               "has_targets": True, "extra_cost": 0}
+        art = {"index": 1, "description": "Destroy target artifact.", "effects": [{"api": "Destroy"}],
+               "has_targets": False, "extra_cost": 0}
+        d = decision(suggested=(1,))
+        d["modes"], d["min"], d["max"] = [dmg, art], 1, 1
+        self.assertEqual(modes.simple_pick(d), [0])
+        feats, picks = modes.mode_options(d, [])
+        self.assertEqual(picks, [0])
+        ramp = {"index": 0, "description": "Search for a land.", "effects": [{"api": "ChangeZone"}], "extra_cost": 1}
+        token = {"index": 1, "description": "Create an X/X token.", "effects": [{"api": "Token"}], "extra_cost": 3}
+        d = decision(suggested=(0, 1), hi=2)
+        d["modes"], d["min"], d["mana_budget"] = [ramp, token], 1, 2
+        self.assertEqual(modes.simple_pick(d), [0])                 # the {3} token doesn't fit in 2 mana
+        feats, picks = modes.mode_options(d, [])
+        self.assertEqual(picks, [0])
+        feats, picks = modes.mode_options(d, [0])
+        self.assertEqual(picks, [None])                             # 1 spent, 3 more doesn't fit in 2 left
+        d["mana_budget"] = 4
+        self.assertEqual(sorted(modes.mode_options(d, [0])[1], key=str), [1, None])
+
 if __name__ == "__main__":
     unittest.main()

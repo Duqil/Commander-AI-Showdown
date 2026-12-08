@@ -233,6 +233,7 @@ def play_options(decision: Decision) -> list[Features]:
             # Mana this turn and next (mana.py): tapping out, waiting a turn, which land.
             **mana.tap_out_features(option, threat.me(state), when["my_main"], my_lead(state)),
             **mana.combo_timing_features(option, threat.me(state), when["my_main"]),
+            **mana.eats_attack_tax(option, state),
             **(mana.land_fit(card, threat.me(state)) if is_land else {}),
             # A bounce land that would push my hand over 7 (a discard) when another land would do.
             "land_bounce_full_hand": _flag(is_land and colors.returns_a_land(card) and full_hand_bounce(threat.me(state), decision["options"])),
@@ -532,7 +533,24 @@ def attack_context(decision: Decision) -> dict[str, Any]:
         "my_creatures": len(my_creatures),
         "my_top_power": max((c.get("power", 0) for c in my_creatures), default=0),
         "simple": _simple.declare_attackers(decision) or {},
+        # Lethal range next round, but my blockers could keep me alive (threat.py).
+        "blocks_save_me": threat.blocks_can_save_me(state),
+        # Mana for attack taxes (Ghostly Prison): what's left as attackers get picked.
+        "tax_total": tax_budget(decision),
+        "tax_left": tax_budget(decision),
     }
+
+
+def tax_budget(decision: Decision) -> int:
+    """Mana I could spend on attack taxes (the bridge's count, else my untapped sources)."""
+    if decision.get("mana_open") is not None:
+        return int(decision["mana_open"])
+    return mana.untapped_mana(threat.me(decision["state"]))
+
+
+def attack_tax(attacker: dict, index: int) -> int:
+    """Mana it costs this creature to attack defender ``index`` (0 = no tax)."""
+    return int(attacker.get("attack_tax", {}).get(str(index), 0))
 
 
 def attack_options(attacker: dict, decision: Decision, ctx: dict[str, Any]) -> tuple[list[Features], list[int | None]]:
@@ -548,6 +566,10 @@ def attack_options(attacker: dict, decision: Decision, ctx: dict[str, Any]) -> t
         "stay_home": 1.0,
         "home_danger": ctx["danger"],                      # enemies could kill me soon
         "home_low_life": _flag(ctx["my_life"] <= 15),
+        # I could die next round, and staying home to block could prevent it
+        # (not when it's hopeless, not when I'm safe). Mild, learnable (brain.py).
+        "home_blocks_save_me": _flag(ctx.get("blocks_save_me", False)
+                                     and threat.can_block_next_turn(attacker)),
         "home_power": power / 10,                          # big creatures make good blockers
         "simple_prior": _flag(simple_target is None),
     }]
@@ -562,6 +584,9 @@ def attack_options(attacker: dict, decision: Decision, ctx: dict[str, Any]) -> t
         d = defenders.get(index)
         if d is None:
             continue
+        tax = attack_tax(attacker, index)
+        if tax > ctx.get("tax_left", tax):
+            continue  # can't pay the attack tax: not a real option (the attack would be thrown out)
         target = ctx["players"].get(d["name"]) if d.get("is_player") else None
         f: Features = {
             "attack": 1.0,
@@ -576,6 +601,8 @@ def attack_options(attacker: dict, decision: Decision, ctx: dict[str, Any]) -> t
             "attack_equipped": _flag(equipped(attacker, ctx["mine"])),
             "attack_triggers": min(attack_triggers(attacker, ctx["mine"]), 3) / 3,
             "attack_planeswalker": _flag(target is None),
+            # Share of my open mana this attack eats in taxes (Ghostly Prison).
+            "attack_tax": tax / max(1, ctx.get("tax_total", 1)) if tax else 0.0,
             "simple_prior": _flag(simple_target == index),
             **cards.features("attack", attacker, ctx["state"]),  # card memory (cards.py)
         }

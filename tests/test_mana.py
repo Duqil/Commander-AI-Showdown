@@ -49,10 +49,41 @@ class ManaTest(unittest.TestCase):
         play_engine = {"is_spell": True, "card": engine, "description": ""}
         play_bolt = {"is_spell": True, "card": bolt, "description": ""}
         # 4 mana: the engine leaves none for the bolt; next turn 5 mana does both.
-        self.assertEqual(mana.combo_timing_features(play_engine, me, True), {"engine_without_fuel_now": 1.0})
-        self.assertEqual(mana.combo_timing_features(play_bolt, me, True), {"fuel_before_engine": 1.0})
-        me["battlefield"].append(land(8))  # 5 mana now: do both this turn
-        self.assertEqual(mana.combo_timing_features(play_engine, me, True), {})
+        self.assertEqual(mana.combo_timing_features(play_engine, me, True), {"engine_early": 1.0})
+        self.assertEqual(mana.combo_timing_features(play_bolt, me, True), {"fuel_while_engine_waits": 1.0})
+        me["battlefield"].append(land(8))  # 5 mana now: both fit this turn, engine first
+        self.assertEqual(mana.combo_timing_features(play_engine, me, True), {"engine_first_fits": 1.0})
+        self.assertEqual(mana.combo_timing_features(play_bolt, me, True), {"fuel_before_engine_fits": 1.0})
+
+    def test_commander_in_command_zone_is_an_engine(self):
+        # The replay (2026-12-07): Preordain cast before Anhelo, so no casualty copy.
+        anhelo = {"id": 1, "name": "Anhelo", "type": "Legendary Creature", "cmc": 3, "cost": "", "commander": True,
+                  "commander_tax": 0,
+                  "oracle": "The first instant or sorcery spell you cast each turn has casualty 2."}
+        preordain = card(2, "Sorcery", 1, oracle="Scry 2, then draw a card.")
+        me = {"battlefield": [land(i) for i in range(4)], "hand": [preordain], "command": [anhelo]}
+        self.assertEqual(mana.combo_timing_features({"is_spell": True, "card": preordain}, me, True),
+                         {"fuel_before_engine_fits": 1.0})
+        self.assertEqual(mana.combo_timing_features({"is_spell": True, "card": anhelo}, me, True),
+                         {"engine_first_fits": 1.0})
+        anhelo["commander_tax"] = 2  # cast once before: 5 mana, too much for both now
+        self.assertEqual(mana.combo_timing_features({"is_spell": True, "card": preordain}, me, True), {})
+
+    def test_modal_and_second_spell_engines(self):
+        riku = {"id": 1, "name": "Riku", "type": "Legendary Creature", "cmc": 3, "commander": True,
+                "commander_tax": 0, "cost": "", "oracle": "Whenever you cast a modal spell, choose up to X ..."}
+        suplex = card(2, "Sorcery", 2, oracle="Choose one —\n• 3 damage to target creature.\n• Exile target artifact.")
+        bear = card(3, "Creature", 2)
+        me = {"battlefield": [land(i) for i in range(5)], "hand": [suplex, bear], "command": [riku]}
+        self.assertEqual(mana.combo_timing_features({"is_spell": True, "card": suplex}, me, True),
+                         {"fuel_before_engine_fits": 1.0})
+        self.assertEqual(mana.combo_timing_features({"is_spell": True, "card": bear}, me, True), {})  # not modal
+        alisaie = {"id": 4, "name": "Alisaie", "type": "Legendary Creature", "cmc": 3, "commander": True,
+                   "commander_tax": 0, "cost": "",
+                   "oracle": "Dualcast — The second spell you cast each turn costs {2} less to cast."}
+        me["command"] = [alisaie]
+        self.assertEqual(mana.combo_timing_features({"is_spell": True, "card": bear}, me, True),
+                         {"fuel_before_engine_fits": 1.0})
 
     def test_land_fit(self):
         tapland = land(20, "UR", oracle=TAPLAND)

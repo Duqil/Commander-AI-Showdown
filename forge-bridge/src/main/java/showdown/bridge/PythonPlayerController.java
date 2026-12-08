@@ -702,6 +702,15 @@ public class PythonPlayerController extends PlayerControllerAi {
                 JsonArray eff = new JsonArray();
                 addEffects(m, eff);
                 mj.add("effects", eff);
+                // Can this mode work right now? A mode whose target doesn't
+                // exist (no artifact to destroy, no spell in my graveyard), or
+                // whose extra Spree cost I can't pay, makes the cast fail and
+                // the card bounces back to hand (seen 16 times in 11 replays).
+                if (m.getActivatingPlayer() == null) {
+                    m.setActivatingPlayer(getPlayer()); // "your graveyard" needs to know who "you" is
+                }
+                mj.addProperty("has_targets", modeHasTargets(m));
+                mj.addProperty("extra_cost", modeExtraCost(m));
                 modes.add(mj);
                 if (forgePick != null && forgePick.contains(m)) {
                     suggested.add(i);
@@ -709,6 +718,12 @@ public class PythonPlayerController extends PlayerControllerAi {
             }
             extra.add("modes", modes);
             extra.add("suggested", suggested);
+            // Mana I can spend on extra mode costs: what I could make right now
+            // minus the spell's own cost. Not sent for triggers (nothing to pay).
+            int budget = modeManaBudget(sa);
+            if (budget >= 0) {
+                extra.addProperty("mana_budget", budget);
+            }
             // Can I still play a land this turn? (An exiled card that turns out to be a land.)
             Player me = getPlayer();
             boolean myTurn = getGame().getPhaseHandler().isPlayerTurn(me);
@@ -729,10 +744,107 @@ public class PythonPlayerController extends PlayerControllerAi {
             if (picked.size() < min || picked.size() > num) {
                 return forgePick;
             }
+            if (!modesCanWork(picked, budget)) {
+                return forgePick; // a mode with no target, or more than I can pay
+            }
+            if (!fillModeTargets(sa, picked)) {
+                return forgePick;
+            }
             return picked;
         } catch (RuntimeException e) {
             return forgePick; // never break the game over a mode choice
         }
+    }
+
+    /**
+     * Forge's AI only picked targets for the modes it would have chosen. A mode
+     * the bot chose instead has none yet, and the cast would fail: "Couldn't
+     * add to stack, failed to target" (Prismari Command's Treasure mode,
+     * replays 2026-12-07). So the bot picks targets for those parts too.
+     *
+     * @return false if some part still has no legal targets
+     */
+    private boolean fillModeTargets(SpellAbility sa, List<forge.game.spellability.AbilitySub> picked) {
+        for (forge.game.spellability.AbilitySub m : picked) {
+            for (SpellAbility a = m; a != null; a = a.getSubAbility()) {
+                if (!a.usesTargeting() || a.isTargetNumberValid() && !a.getTargets().isEmpty()) {
+                    continue;
+                }
+                List<GameEntity> candidates = new ArrayList<>(a.getTargetRestrictions().getAllCandidates(a));
+                if (candidates.isEmpty()) {
+                    if (a.getMinTargets() > 0) {
+                        return false;
+                    }
+                    continue;
+                }
+                if (a.getActivatingPlayer() == null) {
+                    a.setActivatingPlayer(getPlayer());
+                }
+                a.resetTargets();
+                askTargets(sa, a, candidates, false);
+                if (a.getTargets().isEmpty() && a.getMinTargets() > 0) {
+                    a.getTargets().add(candidates.get(0)); // the bot kept "no pick": the first legal one
+                }
+                if (!a.isTargetNumberValid()) {
+                    return false;
+                }
+            }
+        }
+        return true;
+    }
+
+    /** Does every part of this mode that must target have something to target? */
+    private static boolean modeHasTargets(SpellAbility mode) {
+        for (SpellAbility a = mode; a != null; a = a.getSubAbility()) {
+            if (a.usesTargeting() && a.getMinTargets() > 0
+                    && a.getTargetRestrictions().getAllCandidates(a).isEmpty()) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    /** A Spree mode's extra cost ("+ {3} — ..."), as mana value. 0 for other modes. */
+    private static int modeExtraCost(SpellAbility mode) {
+        if (!mode.hasParam("ModeCost")) {
+            return 0;
+        }
+        try {
+            return new forge.game.cost.Cost(mode.getParam("ModeCost"), false).getTotalMana().getCMC();
+        } catch (RuntimeException e) {
+            return 0;
+        }
+    }
+
+    /**
+     * Mana left for extra mode costs when casting this spell: the mana I could
+     * make right now minus the spell's own mana value. -1 when there's nothing
+     * to pay for (a trigger) or it can't be worked out.
+     */
+    private int modeManaBudget(SpellAbility sa) {
+        if (!sa.isSpell()) {
+            return -1;
+        }
+        try {
+            int have = forge.ai.ComputerUtilMana.getAvailableManaEstimate(getPlayer(), false);
+            int cost = sa.getPayCosts() == null || sa.getPayCosts().getTotalMana() == null
+                    ? 0 : sa.getPayCosts().getTotalMana().getCMC();
+            return Math.max(0, have - cost);
+        } catch (RuntimeException e) {
+            return -1;
+        }
+    }
+
+    /** Every picked mode has its targets, and their extra costs fit the budget (-1 = don't check). */
+    private static boolean modesCanWork(List<forge.game.spellability.AbilitySub> picked, int budget) {
+        int extra = 0;
+        for (forge.game.spellability.AbilitySub m : picked) {
+            if (!modeHasTargets(m)) {
+                return false;
+            }
+            extra += modeExtraCost(m);
+        }
+        return budget < 0 || extra <= budget;
     }
 
     /** A "choose one or more" spell or ability (Charm, Spree, Escalate...). */
@@ -1079,6 +1191,15 @@ public class PythonPlayerController extends PlayerControllerAi {
         attackAskTurn = turn;
         if (attackAsksThisTurn > 2) {
             super.declareAttackers(attacker, combat);
+            try {
+                // Say so in the main log: otherwise the bot's attack line above
+                // looks like an attack that did nothing (Ghostly Prison, replay 2026-12-07).
+                getGame().getGameLog().add(forge.game.GameLogEntryType.INFORMATION,
+                        getPlayer().getName() + " couldn't pay the attack tax for that attack; Forge's AI"
+                        + " chose the attack instead (" + combat.getAttackers().size() + " attacking).");
+            } catch (RuntimeException e) {
+                // logging only
+            }
             return;
         }
         List<Card> possible = new ArrayList<>();
@@ -1113,12 +1234,36 @@ public class PythonPlayerController extends PlayerControllerAi {
                 }
             }
             aj.add("can_attack", legal);
+            // Mana it costs to attack each defender ("can't attack you unless
+            // its controller pays {2}": Ghostly Prison, Propaganda). Only taxed
+            // defenders are listed.
+            JsonObject tax = new JsonObject();
+            for (int i = 0; i < defenders.size(); i++) {
+                try {
+                    forge.game.cost.Cost cost = CombatUtil.getAttackCost(getGame(), c, defenders.get(i));
+                    int mana = cost == null || cost.getTotalMana() == null ? 0 : cost.getTotalMana().getCMC();
+                    if (mana > 0) {
+                        tax.addProperty(String.valueOf(i), mana);
+                    }
+                } catch (RuntimeException e) {
+                    // no tax info for this one
+                }
+            }
+            if (tax.size() > 0) {
+                aj.add("attack_tax", tax);
+            }
             attackersJson.add(aj);
         }
 
         JsonObject extra = new JsonObject();
         extra.add("attackers", attackersJson);
         extra.add("defenders", defendersJson);
+        try {
+            // Mana I could spend on attack taxes right now.
+            extra.addProperty("mana_open", forge.ai.ComputerUtilMana.getAvailableManaEstimate(getPlayer(), false));
+        } catch (RuntimeException e) {
+            // leave it out: Python then counts its untapped mana sources
+        }
         JsonElement choice = ask("attack", extra).get("choice");
         if (isNull(choice)) {
             super.declareAttackers(attacker, combat); // Python said "you decide"
