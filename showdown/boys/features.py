@@ -233,8 +233,12 @@ def play_options(decision: Decision) -> list[Features]:
             # Mana this turn and next (mana.py): tapping out, waiting a turn, which land.
             **mana.tap_out_features(option, threat.me(state), when["my_main"], my_lead(state)),
             **mana.combo_timing_features(option, threat.me(state), when["my_main"]),
+            # Cheaper spells from card text: cast the card that makes them cheaper first.
+            **mana.discount_features(option, threat.me(state), when["my_main"]),
             **mana.eats_attack_tax(option, state),
             **(mana.land_fit(card, threat.me(state)) if is_land else {}),
+            # This land lets me cast something this turn I couldn't before (colors and amount).
+            **(mana.land_unlocks(card, threat.me(state)) if is_land else {}),
             # A bounce land that would push my hand over 7 (a discard) when another land would do.
             "land_bounce_full_hand": _flag(is_land and colors.returns_a_land(card) and full_hand_bounce(threat.me(state), decision["options"])),
             # Removal: ward I can't pay, instant removal with no rush, keeping mana up, wipes (removal.py).

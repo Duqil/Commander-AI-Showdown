@@ -20,7 +20,7 @@ from __future__ import annotations
 
 import re
 
-from showdown.boys import colors, commander, timing
+from showdown.boys import colors, commander, discounts, timing
 
 _ENTERS_TAPPED = re.compile(r"enters( the battlefield)? tapped", re.I)
 _MAKES_MANA = re.compile(r"\{t\}[^.:]*: add", re.I)
@@ -120,15 +120,27 @@ def keep_up_on_pass(player: dict, phase: str, my_main: bool) -> dict[str, float]
 
 def castable_engines(player: dict, exclude_id=None) -> list[tuple[dict, int]]:
     """Engines I could cast: spells in my hand, and my commanders waiting in
-    the command zone (with the commander tax added). (card, mana value)."""
+    the command zone (with the commander tax added). (card, mana I'd pay)."""
     have = colors.available(player)
     out = []
-    for c in spells_in_hand(player) + [c for c in player.get("command", []) if c.get("commander")]:
+    for c in spells_in_hand(player) + commanders_waiting(player):
         if c.get("id") == exclude_id or "Instant" in c.get("type", "") or not commander.engine_types(c):
             continue
         if colors.castable_by(c, have):
-            out.append((c, c.get("cmc", 0) + c.get("commander_tax", 0)))
+            out.append((c, discounts.cost(c, player)))
     return out
+
+
+def commanders_waiting(player: dict) -> list[dict]:
+    return [c for c in player.get("command", []) if c.get("commander")]
+
+
+def powers_up(first: dict, then: dict) -> bool:
+    """Is ``then`` better cast after ``first``? Either ``first`` is an engine
+    that ``then`` sets off, or ``first`` makes ``then`` cheaper."""
+    if "Instant" not in first.get("type", "") and commander.feeds(then, commander.engine_types(first)):
+        return True
+    return bool(discounts.discount(then, [first]))
 
 
 def combo_timing_features(option: dict, player: dict, my_main: bool) -> dict[str, float]:
@@ -140,6 +152,11 @@ def combo_timing_features(option: dict, player: dict, my_main: bool) -> dict[str
     costs {2} less". Cast after the engine, a spell gets the bonus; cast
     before, the bonus is lost. Read from card text, never from card names.
 
+    Since 2026-12-08 a card that makes another one cheaper counts too
+    ("costs {2} less if you control a Wizard": the Wizard goes first), and
+    all costs below are the discounted ones (discounts.py): Wizard's
+    Lightning after a Wizard costs 1, so both can fit in one turn.
+
     engine_first_fits: this card is an engine, and after it I can still pay
       for a spell in my hand that it powers up, this turn.
     fuel_before_engine_fits: this spell would be powered up by an engine I
@@ -150,30 +167,73 @@ def combo_timing_features(option: dict, player: dict, my_main: bool) -> dict[str
       can't cast together with it now, but could next turn.
 
     All four are learnable starting likes and dislikes (brain.py), not rules.
-    (They replace engine_without_fuel_now / fuel_before_engine, which said
-    "wait and cast the engine together with its spells next turn".)
     """
     card = option.get("card", {})
     if not my_main or not option.get("is_spell"):
         return {}
     now = untapped_mana(player)
     later = mana_next_turn(player)
-    cost = card.get("cmc", 0) + card.get("commander_tax", 0) + option.get("max_x", 0)
+    cost = discounts.cost(card, player) + option.get("max_x", 0)
     others = [c for c in spells_in_hand(player) if c.get("id") != card.get("id")]
     feats: dict[str, float] = {}
-    kinds = commander.engine_types(card) if "Instant" not in card.get("type", "") else set()
-    if kinds:
-        fuel = [c.get("cmc", 0) for c in others if commander.feeds(c, kinds)]
+    if "Instant" not in card.get("type", ""):
+        fuel = [discounts.cost(c, player, (card,)) for c in others if powers_up(card, c)]
         if fuel and cost + min(fuel) <= now:
             feats["engine_first_fits"] = 1.0
         elif fuel and min(fuel) <= later:
             feats["engine_early"] = 1.0
-    engines = [cmc for e, cmc in castable_engines(player, exclude_id=card.get("id"))
-               if commander.feeds(card, commander.engine_types(e))]
-    if any(e + cost <= now for e in engines):
+    engines = [(e, paid) for e, paid in castable_engines(player, exclude_id=card.get("id")) if powers_up(e, card)]
+    engines += [(e, discounts.cost(e, player)) for e in discount_enablers(card, player)
+                if all(e is not x for x, _ in engines)]
+    after = [paid + discounts.cost(card, player, (e,)) + option.get("max_x", 0) for e, paid in engines]
+    if any(total <= now for total in after):
         feats["fuel_before_engine_fits"] = 1.0
-    elif any(e + card.get("cmc", 0) <= later for e in engines):  # not now, but next turn
+    elif any(paid + discounts.cost(card, player, (e,)) <= later for e, paid in engines):  # not now, but next turn
         feats["fuel_while_engine_waits"] = 1.0
+    return feats
+
+
+def discount_enablers(spell: dict, player: dict) -> list[dict]:
+    """Cards I could cast (hand, or my commander) that would make ``spell`` cheaper."""
+    have = colors.available(player)
+    return [c for c in spells_in_hand(player) + commanders_waiting(player)
+            if c.get("id") != spell.get("id") and "Instant" not in c.get("type", "")
+            and colors.castable_by(c, have) and discounts.enables(c, spell, player) > 0]
+
+
+def discount_features(option: dict, player: dict, my_main: bool) -> dict[str, float]:
+    """Discounts read from card text (discounts.py, Adam 2026-12-08).
+
+    spell_discounted: this spell is cheaper right now, as a share of its
+      full price (Wizard's Lightning with a Wizard out: 2/3). Forge already
+      charges the lower price; this tells the Boy it's a good deal now.
+    discount_enabler_first_fits: casting this card first makes a spell in my
+      hand cheaper, and both fit in my mana this turn.
+    discount_waits_for_enabler: this spell would be cheaper after a card I
+      could cast first, and both would fit this turn: casting it now pays
+      full price for nothing.
+
+    Learnable starting guesses (brain.py), not rules.
+    """
+    card = option.get("card", {})
+    if not option.get("is_spell"):
+        return {}
+    feats: dict[str, float] = {}
+    full = discounts.full_cost(card)
+    saved = full - discounts.cost(card, player)
+    if saved > 0 and full:
+        feats["spell_discounted"] = saved / full
+    if not my_main:
+        return feats
+    now = untapped_mana(player)
+    cost = discounts.cost(card, player) + option.get("max_x", 0)
+    if "Instant" not in card.get("type", "") and any(
+            discounts.enables(card, s, player) > 0 and cost + discounts.cost(s, player, (card,)) <= now
+            for s in spells_in_hand(player) if s.get("id") != card.get("id")):
+        feats["discount_enabler_first_fits"] = 1.0
+    if any(discounts.cost(e, player) + discounts.cost(card, player, (e,)) + option.get("max_x", 0) <= now
+           for e in discount_enablers(card, player)):
+        feats["discount_waits_for_enabler"] = 1.0
     return feats
 
 
@@ -246,3 +306,72 @@ def land_fit(land: dict, player: dict) -> dict[str, float]:
         "untapped_land_on_quiet_turn": float(not tapped and not needs_one_more and tapland_in_hand),
     }
     return {k: v for k, v in feats.items() if v}
+
+
+def mana_sources(player: dict) -> list[set[str]]:
+    """My untapped mana sources right now, each as the colors it can make
+    (an empty set = colorless only): lands, Treasures, rocks, and mana
+    creatures that can tap. Rough: a source that makes two mana counts once."""
+    return [colors.useful_colors(c, player) for c in player.get("battlefield", [])
+            if makes_mana(c) and not c.get("tapped")
+            and not ("Creature" in c.get("type", "") and c.get("sick"))]
+
+
+def can_pay(card: dict, sources: list[set[str]], amount: int) -> bool:
+    """Could these sources pay ``amount`` mana, including every colored
+    symbol of the card's cost, each from its own source?"""
+    pips = colors.pips(card.get("cost"))
+    if amount > len(sources) or len(pips) > len(sources):
+        return False
+    # Match each colored symbol to a different source (a small matching,
+    # tried the simple way: a hand rarely has more than a few symbols).
+    owner: dict[int, int] = {}
+
+    def place(i: int, seen: set[int]) -> bool:
+        for s, cols in enumerate(sources):
+            if s in seen or not (pips[i] & cols):
+                continue
+            seen.add(s)
+            if s not in owner or place(owner[s], seen):
+                owner[s] = i
+                return True
+        return False
+
+    return all(place(i, set()) for i in range(len(pips)))
+
+
+def castable_now(player: dict, sources: list[set[str]]) -> list[dict]:
+    """Spells in my hand and commanders in the command zone that these
+    sources could pay for (discounts included, X spells at X=0)."""
+    return [c for c in spells_in_hand(player) + commanders_waiting(player)
+            if can_pay(c, sources, discounts.cost(c, player))]
+
+
+def land_unlocks(land: dict, player: dict) -> dict[str, float]:
+    """Does this land drop let me cast something this turn I couldn't before?
+
+    The Nelly Borca replay (2026-12-08): with a hand of red cards, Prime
+    played a land that only makes colorless mana instead of its Mountain,
+    and then could cast nothing. Counts my untapped mana sources this turn
+    (lands, Treasures, rocks, mana creatures), with their colors, and
+    compares what I can pay for with and without the new land.
+
+    land_unlocks_play: how many more spells (my commander included) I could
+      cast this turn with this land than without it; 1/3 per spell, max 1.
+      A land that enters tapped unlocks nothing this turn.
+    land_unlocks_commander: one of those is my commander.
+
+    Learnable starting likes (brain.py), not rules.
+    """
+    if slow_land(land):
+        return {}
+    sources = mana_sources(player)
+    before = {c.get("id") for c in castable_now(player, sources)}
+    after = [c for c in castable_now(player, sources + [colors.useful_colors(land, player)])
+             if c.get("id") not in before]
+    if not after:
+        return {}
+    feats = {"land_unlocks_play": min(len(after), 3) / 3}
+    if any(c.get("commander") for c in after):
+        feats["land_unlocks_commander"] = 1.0
+    return feats

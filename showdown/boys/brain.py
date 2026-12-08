@@ -104,6 +104,11 @@ DEFAULT_WEIGHTS = {"simple_prior": 2.0, "attack_zero_power": -3.0, "forge_sugges
                    # what powers up my spells before those spells.
                    "engine_first_fits": 1.0, "fuel_before_engine_fits": -1.0,
                    "engine_early": 0.5, "fuel_while_engine_waits": -0.5,
+                   # Land drops and discounts (Adam 2026-12-08): a land that lets me
+                   # cast more this turn, and casting what makes a spell cheaper first.
+                   "land_unlocks_play": 1.5, "land_unlocks_commander": 0.5,
+                   "spell_discounted": 0.5, "discount_enabler_first_fits": 0.5,
+                   "discount_waits_for_enabler": -0.5,
                    "tapland_costs_a_play": -1.0,
                    # Attacks (2026-12-07): paying attack taxes eats mana (learnable),
                    # and a mild pull to stay home when blocking could keep me alive.
