@@ -28,6 +28,7 @@ import forge.game.zone.ZoneType;
 
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
 
@@ -222,7 +223,7 @@ public class PythonPlayerController extends PlayerControllerAi {
                 if (getAi().hasFailedToCast(sa)) {
                     continue; // Forge already tried this one this turn and it didn't work
                 }
-                if (sa.costHasManaX() && maxX(sa) < 1) {
+                if (sa.costHasManaX() && maxXCached(sa) < 1) {
                     continue; // X would be 0: a Ravenous 0/0 just dies, an X burn spell does nothing
                 }
                 if (lacksTargets(sa)) {
@@ -369,6 +370,7 @@ public class PythonPlayerController extends PlayerControllerAi {
         // ran Java out of memory, which killed the game. Empty it here, the
         // same spot Forge's AI does.
         AiCache.clear();
+        maxXThisStop.clear();
         List<SpellAbility> plays = legalPlays();
         if (plays.isEmpty()) {
             return null; // nothing to do: pass priority without bothering Python
@@ -465,7 +467,7 @@ public class PythonPlayerController extends PlayerControllerAi {
                 o.addProperty("zone", sa.getHostCard().getZone().getZoneType().name());
             }
             if (sa.costHasManaX()) {
-                o.addProperty("max_x", maxX(sa)); // the biggest X we could pay right now
+                o.addProperty("max_x", maxXCached(sa)); // the biggest X we could pay right now
             }
             options.add(o);
         }
@@ -491,6 +493,23 @@ public class PythonPlayerController extends PlayerControllerAi {
         List<SpellAbility> chosen = new ArrayList<>();
         chosen.add(sa);
         return chosen; // Forge then calls playChosenSpellAbility(), which the AI handles
+    }
+
+    /**
+     * maxX answers for the current priority stop: legalPlays and the options
+     * list both ask, and the mana can't change in between. Emptied at the
+     * start of every chooseSpellAbilityToPlay.
+     */
+    private final Map<SpellAbility, Integer> maxXThisStop = new IdentityHashMap<>();
+
+    /** maxX, asked at most once per ability per priority stop. */
+    private int maxXCached(SpellAbility sa) {
+        Integer known = maxXThisStop.get(sa);
+        if (known == null) {
+            known = maxX(sa);
+            maxXThisStop.put(sa, known);
+        }
+        return known;
     }
 
     /** The biggest X this player could pay for the ability right now (0 if none). */
@@ -1568,6 +1587,21 @@ public class PythonPlayerController extends PlayerControllerAi {
     public static final class LogCursor {
         private int sent = 0;
         private String lastState = "";
+        /**
+         * false when nobody watches (training and test games): then only the
+         * plain log lines go to Python, which is all the bots read. Building a
+         * snapshot of the whole table after every log line took about 4% of a
+         * game's time.
+         */
+        private final boolean spectator;
+
+        public LogCursor() {
+            this(true);
+        }
+
+        public LogCursor(boolean spectator) {
+            this.spectator = spectator;
+        }
 
         /** Send new log lines (if any), plus the table state if it changed. */
         public synchronized void flush(Game game, BridgeConnection bridge) {
@@ -1584,6 +1618,16 @@ public class PythonPlayerController extends PlayerControllerAi {
                 sent = size; // Forge undid something (AI rollback) and shortened the log
             }
             boolean newLines = size > sent;
+            if (!spectator) {
+                if (newLines) {
+                    JsonObject event = new JsonObject();
+                    event.addProperty("type", "event");
+                    event.add("log", StateSnapshot.logLines(game, sent));
+                    sent = size;
+                    bridge.send(event);
+                }
+                return;
+            }
             if (!newLines && !checkState) {
                 return;
             }
