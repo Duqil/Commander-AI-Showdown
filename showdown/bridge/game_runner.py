@@ -247,7 +247,7 @@ class Forge:
             self._start(seats, seed, abort, on_message)
         else:
             # Forge is waiting after its last game: tell it what to play next.
-            self.conn.send({"type": "next_game", "seed": seed,
+            self.conn.send({"type": "next_game", "seed": seed, "spectator": on_message is not None,
                             "seats": [{"deck": str(Path(s.deck).resolve()), "python": s.bot is not None,
                                        "look_ahead": bool(getattr(s.bot, "look_ahead", False))}
                                       for s in seats]})
@@ -326,6 +326,8 @@ class Forge:
                 [(s.deck, controller(s.bot)) for s in seats],
                 seed=seed,
                 log_file=self.forge_log,
+                # Table snapshots are only for watchers (the viewer, saved games).
+                spectator=on_message is not None,
             )
             # Forge takes a few seconds to load. Wait in 1-second steps so an
             # abort doesn't have to wait for the whole 2 minutes.

@@ -73,11 +73,13 @@ def start_forge(
     seed: int | None = None,
     java: str = "java",
     log_file: Path | None = None,
+    spectator: bool = True,
 ) -> subprocess.Popen:
     """Launch Forge, which connects back to us on ``port``.
 
     ``seats`` is a list of (deck file, controller) pairs, where controller is
-    "python" or "forge".
+    "python" or "forge". ``spectator=False`` (nobody watches: training, tests)
+    makes Forge send only the log lines, without the viewer's table snapshots.
     """
     # -XX:SharedArchiveFile + AutoCreateSharedArchive (Java 19+): the first run
     # saves Java's prepared classes to a file, later runs load them from it
@@ -88,6 +90,8 @@ def start_forge(
            "-cp", classpath(), "showdown.bridge.BridgeMain", "--port", str(port)]
     if seed is not None:
         cmd += ["--seed", str(seed)]
+    if not spectator:
+        cmd.append("--no-spectator")
     for deck, controller in seats:
         cmd += ["--seat", f"{Path(deck).resolve()}={controller}"]
 

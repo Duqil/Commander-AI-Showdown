@@ -42,7 +42,8 @@ import java.util.Random;
  *
  * After a game, Forge waits for Python to say what's next. Loading Forge's
  * rules takes seconds, so "Run many games" reuses one Forge for many games:
- *   {"type": "next_game", "seed": 43, "seats": [{"deck": "...", "python": true}, ...]}
+ *   {"type": "next_game", "seed": 43, "spectator": false, "seats": [{"deck": "...", "python": true}, ...]}
+ *   ("spectator": false, or --no-spectator for the first game: nobody watches, send only log lines)
  *   {"type": "quit"}  (or Python closing the connection) ends the program.
  *
  * The working directory must be Forge's "forge-gui" folder, because Forge
@@ -60,11 +61,14 @@ public final class BridgeMain {
 
         int port = -1;
         Long seed = null;
+        boolean spectator = true;
         List<Seat> seats = new ArrayList<>();
         for (int i = 0; i < args.length; i++) {
             switch (args[i]) {
                 case "--port" -> port = Integer.parseInt(args[++i]);
                 case "--seed" -> seed = Long.parseLong(args[++i]);
+                // Nobody watches (training, tests): skip the viewer's table snapshots.
+                case "--no-spectator" -> spectator = false;
                 case "--seat" -> {
                     String[] parts = args[++i].split("=", 2);
                     // "python" = a Python bot with look-ahead, "python-nolook" = without it, else Forge's AI
@@ -96,7 +100,7 @@ public final class BridgeMain {
                 e.printStackTrace();
             });
             while (true) {
-                boolean healthy = runGame(bridge, seats, seed);
+                boolean healthy = runGame(bridge, seats, seed, spectator);
                 if (!healthy) {
                     break; // out of memory: quit, so Python starts a fresh Forge
                 }
@@ -110,6 +114,7 @@ public final class BridgeMain {
                     boolean lookAhead = !sj.has("look_ahead") || sj.get("look_ahead").getAsBoolean();
                     seats.add(new Seat(sj.get("deck").getAsString(), sj.get("python").getAsBoolean(), lookAhead));
                 }
+                spectator = !next.has("spectator") || next.get("spectator").getAsBoolean();
                 JsonElement nextSeed = next.get("seed");
                 seed = nextSeed == null || nextSeed.isJsonNull() ? null : nextSeed.getAsLong();
             }
@@ -117,7 +122,7 @@ public final class BridgeMain {
         }
     }
 
-    private static boolean runGame(BridgeConnection bridge, List<Seat> seats, Long seed) {
+    private static boolean runGame(BridgeConnection bridge, List<Seat> seats, Long seed, boolean spectator) {
         if (seed != null) {
             MyRandom.setRandom(new Random(seed));
         }
@@ -125,7 +130,7 @@ public final class BridgeMain {
         GameRules rules = new GameRules(GameType.Commander);
         rules.setAppliedVariants(EnumSet.of(GameType.Commander));
 
-        PythonPlayerController.LogCursor log = new PythonPlayerController.LogCursor();
+        PythonPlayerController.LogCursor log = new PythonPlayerController.LogCursor(spectator);
         List<RegisteredPlayer> players = new ArrayList<>();
         JsonArray seatInfo = new JsonArray();
         for (int i = 0; i < seats.size(); i++) {
