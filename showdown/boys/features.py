@@ -25,7 +25,7 @@ import re
 from typing import Any
 
 from showdown.bots.simple_bot import SimpleBot, full_hand_bounce
-from showdown.boys import cards, colors, combat, commander, facts, mana, removal, sides, threat, timing
+from showdown.boys import cards, colors, combat, commander, facts, mana, milling, removal, sides, threat, timing
 from showdown.deals import DEAL_TYPES, GIFT_TEXT, HURT_DAMAGE, PAY_LENGTHS, biggest_threat_card, can_hit, card_of, gift_cards, recurring_gift_cards, removal_cards, removes
 
 Features = dict[str, float]
@@ -201,6 +201,8 @@ def play_options(decision: Decision) -> list[Features]:
             "x_size": option.get("max_x", 0) / 7,
             **sequencing_features(option, card, is_spell, xc),
             **graveyard_features(card, is_land, is_spell, gy),
+            # "Each opponent chooses ...": worth only the worse option for me (milling.py).
+            **(milling.opponents_choose_features(card, state) if is_spell else {}),
             "creature_spell": _flag(is_spell and "Creature" in ctype),
             "instant_speed_spell": _flag(is_spell and ("Instant" in ctype or "Flash" in option.get("description", ""))),
             "spell_on_my_main": _flag(is_spell and my_turn and main and not stack),
@@ -629,6 +631,10 @@ def attack_options(attacker: dict, decision: Decision, ctx: dict[str, Any]) -> t
         if d["name"] in deals.get("sharing_with_me", []):
             f["attack_my_sharer"] = 1.0       # they share their gifts with us: attacking them is rude
         if target is not None:
+            # Their cards make them draw when hit (Vilis): this hit eats their library.
+            burns = milling.attack_burns_library(power, target)
+            if burns:
+                f["attack_burns_library"] = burns
             blockers = threat.blockers_for(target, attacker)  # flyers dodge non-flyers
             # A blocker that would kill this creature and survive the hit.
             bad_block = bool(threat.killer_blockers(target, power, toughness, attacker))
@@ -796,6 +802,7 @@ def target_options(decision: Decision) -> list[Features]:
     leader = threat.leader(state)
     players = {p["name"]: p for p in state["players"]}
     harmful = is_harmful(decision)
+    mill = milling.is_mill(decision)
     # Takes the target off the battlefield without destroying it (exile, bounce, blink).
     moving = decision.get("api") in ("ChangeZone", "ChangeZoneAll") and \
         decision.get("params", {}).get("Origin", "") == "Battlefield"
@@ -845,7 +852,12 @@ def target_options(decision: Decision) -> list[Features]:
             **target_combat_features(cand, harmful, fight),
             **cards.target_features(cand, harmful, decision),  # card memory (cards.py)
         }
-        if is_player and not mine:
+        if is_player and mill:
+            # Milling isn't plain harm: on myself it can be fuel (milling.py).
+            for k in ("hurt_mine", "hurt_opponent", "help_mine", "help_opponent"):
+                f.pop(k, None)
+            f.update(milling.mill_target_features(decision, cand, mine, players))
+        if is_player and not mine and not mill:  # life doesn't matter to a mill
             life = cand.get("life", threat.STARTING_LIFE)
             f["target_player_life"] = life / threat.STARTING_LIFE
             f["target_player_low_life"] = _flag(life <= 10)

@@ -190,6 +190,8 @@ def deck_profile(path: str) -> dict:
     names, commanders = read_deck(Path(path))
     info = card_info(set(names))
     cards = [info[n] for n in names if n in info]
+    if not cards:
+        raise ValueError(f"no card text for {path} (is Forge set up?)")
     return profile_of(cards, commanders)
 
 

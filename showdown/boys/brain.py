@@ -110,6 +110,13 @@ DEFAULT_WEIGHTS = {"simple_prior": 2.0, "attack_zero_power": -3.0, "forge_sugges
                    "spell_discounted": 0.5, "discount_enabler_first_fits": 0.5,
                    "discount_waits_for_enabler": -0.5,
                    "tapland_costs_a_play": -1.0,
+                   # Milling and "opponents choose" (milling.py, Adam 2026-12-10). Milling
+                   # an opponent starts a little liked, myself a little disliked, unless my
+                   # deck wants its graveyard (deck profile) and the library is safe.
+                   "mill_me": -0.5, "mill_me_fuel": 4.0, "mill_me_decking": -4.0,
+                   "mill_opponent": 0.5, "mill_opp_feeds": -1.5, "mill_opp_decking": 3.0,
+                   "attack_burns_library": 1.0,
+                   "opp_choice": -0.5, "opp_choice_worst": 2.0, "opp_choice_dodges": -1.0,
                    # Attacks (2026-12-07): paying attack taxes eats mana (learnable),
                    # and a mild pull to stay home when blocking could keep me alive.
                    "attack_tax": -0.5, "home_blocks_save_me": 0.8, "spell_eats_attack_tax": -0.3,
