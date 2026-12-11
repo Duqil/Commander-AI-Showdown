@@ -42,6 +42,7 @@ NO_HINT = os.environ.get("SHOWDOWN_NO_HINT") == "1"
 FORGE_HINT = "forge_suggested"  # Forge's AI's pick, as an input (hidden now and then: forge_hint_dropout)
 # SHOWDOWN_NO_FORGE_HINT=1: never show the Boys Forge's pick either.
 NO_FORGE_HINT = os.environ.get("SHOWDOWN_NO_FORGE_HINT") == "1"
+MULTI_TARGET = "multi_target"  # forge_hint_dropout key for "pick several targets" (handover step 2)
 
 
 def play_labels(options: list[dict]) -> list[str]:
@@ -203,12 +204,15 @@ class BoyBot(Bot):
         out, self.reasons = self.reasons, []
         return out
 
-    def _pick(self, kind: str, options: list[features.Features], labels: list[str] | None = None) -> int:
+    def _pick(self, kind: str, options: list[features.Features], labels: list[str] | None = None,
+              hint_kind: str | None = None) -> int:
         if NO_HINT or (self.learn and self.brain.hint_dropout and self.rng.random() < self.brain.hint_dropout):
             # Training without the hint now and then: decide (and learn) from
             # my own inputs, not from what SimpleBot would do.
             options = [{k: v for k, v in o.items() if k != HINT} for o in options]
-        forge_share = self.brain.forge_hint_dropout.get(kind, 0.0)
+        # hint_kind: which share of forge_hint_dropout applies ("multi_target"
+        # for several targets: same inputs as "target", its own weaning step).
+        forge_share = self.brain.forge_hint_dropout.get(hint_kind or kind, 0.0)
         if NO_FORGE_HINT or (self.learn and forge_share and self.rng.random() < forge_share):
             # The same for Forge's AI's pick (targets first: Adam, 2026-12-07).
             options = [{k: v for k, v in o.items() if k != FORGE_HINT} for o in options]
@@ -258,7 +262,15 @@ class BoyBot(Bot):
             graveyard = own_graveyard_pick(decision)
             if graveyard is not None:
                 return graveyard
-            if decision.get("suggested"):
+            # Forge handover step 2 (Adam, 2026-12-11): a Boy whose brain has a
+            # "multi_target" share in forge_hint_dropout picks several targets
+            # himself, with Forge's picks as a hint. Other Boys (the old Boys,
+            # our yardsticks) keep Forge's picks, as before.
+            if decision.get("suggested") and MULTI_TARGET not in self.brain.forge_hint_dropout:
+                return None
+            # "X target creatures" before X is known reaches us with max 0:
+            # Forge's AI has picked how many; keep its pick.
+            if decision.get("max", 1) <= 0:
                 return None
             # Forge's AI picked nobody for "up to N targets" (Wicked Slumber cast
             # at no one while three players had creatures): then I pick them.
@@ -290,9 +302,12 @@ class BoyBot(Bot):
         feats = features.target_options(decision)
         chosen: list[int] = []
         while cands and len(chosen) < decision.get("max", 1):
-            options = feats + [{"target_stop": 1.0} if chosen else {"target_none": 1.0}]
-            labels = [c.get("name", "?") for c in cands] + ["stop" if chosen else "no targets"]
-            picked = self._pick("target", options, labels)
+            # Below the minimum ("two target creatures") there is no "stop" yet.
+            can_stop = len(chosen) >= decision.get("min", 0)
+            stop = [{"target_stop": 1.0} if chosen else {"target_none": 1.0}] if can_stop else []
+            options = feats + stop
+            labels = [c.get("name", "?") for c in cands] + (["stop" if chosen else "no targets"] if can_stop else [])
+            picked = self._pick("target", options, labels, hint_kind=MULTI_TARGET)
             if picked == len(cands):
                 break
             chosen.append(cands.pop(picked)["index"])

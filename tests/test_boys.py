@@ -976,6 +976,37 @@ class ForgeHintDropoutTest(unittest.TestCase):
         fan = BoyBot("tester_multi", learn=False, seed=1)
         fan.brain = Brain("tester_multi", weights={"target": {"target_none": 50.0}})
         self.assertEqual(fan.choose_targets(decision), [])
-        # Forge's AI picked some: its pick stands (multi-target is a later step).
+        # Forge's AI picked some: its pick stands for Boys without the step-2 handover.
         self.assertIsNone(BoyBot("tester_multi", learn=False, seed=1).choose_targets(
             dict(decision, suggested=[0, 1])))
+
+    def test_multi_target_handover_step_2(self):
+        # Forge handover step 2 (2026-12-11): a brain with a "multi_target" share
+        # picks several targets himself; Forge's picks are only a hint.
+        from showdown.bots.boy_bot import BoyBot
+        from showdown.boys.brain import Brain
+        state = table()
+        cands = [dict(c, controller=p["name"], is_player=False, zone="Battlefield")
+                 for p in state["players"] if p["name"] != "1-A" for c in p["battlefield"]]
+        cands = [dict(c, index=i) for i, c in enumerate(cands)]
+        self.assertGreaterEqual(len(cands), 3)
+        decision = {"kind": "choose_targets", "state": state, "api": "Tap",
+                    "description": "tap two target creatures", "params": {}, "sub_apis": [],
+                    "min": 2, "max": 2, "suggested": [0, 1], "candidates": cands}
+        for seed in range(5):
+            bot = BoyBot("tester_multi2", learn=True, seed=seed)
+            # Loves stopping: still has to pick the minimum of two.
+            bot.brain = Brain("tester_multi2", weights={"target": {"target_stop": 50.0, "target_none": 50.0}},
+                              forge_hint_dropout={"target": 0.9, "multi_target": 1.0})
+            picked = bot.choose_targets(dict(decision))
+            self.assertEqual(len(picked), 2)
+            self.assertEqual(len(set(picked)), 2)
+            # The multi_target share (1.0) hid Forge's pick on every step.
+            self.assertTrue(all("forge_suggested" not in o for s in bot.steps for o in s.options))
+        # Shown Forge hint, and a brain that trusts it: Forge's two targets.
+        fan = BoyBot("tester_multi2", learn=False, seed=1)
+        fan.brain = Brain("tester_multi2", weights={"target": {"forge_suggested": 50.0}},
+                          forge_hint_dropout={"multi_target": 0.0})
+        self.assertEqual(sorted(fan.choose_targets(dict(decision, min=0, max=3))), [0, 1])
+        # "X target creatures" with X still unknown (max 0): Forge's pick stands.
+        self.assertIsNone(fan.choose_targets(dict(decision, min=0, max=0)))
