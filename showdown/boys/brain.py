@@ -113,7 +113,7 @@ DEFAULT_WEIGHTS = {"simple_prior": 2.0, "attack_zero_power": -3.0, "forge_sugges
                    # Milling and "opponents choose" (milling.py, Adam 2026-12-10). Milling
                    # an opponent starts a little liked, myself a little disliked, unless my
                    # deck wants its graveyard (deck profile) and the library is safe.
-                   "mill_me": -0.5, "mill_me_fuel": 4.0, "mill_me_decking": -4.0,
+                   "mill_me": -0.5, "mill_me_fuel": 8.0, "mill_me_decking": -4.0,
                    "mill_opponent": 0.5, "mill_opp_feeds": -1.5, "mill_opp_decking": 3.0,
                    "attack_burns_library": 1.0,
                    "opp_choice": -0.5, "opp_choice_worst": 2.0, "opp_choice_dodges": -1.0,
