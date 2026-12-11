@@ -268,6 +268,10 @@ class BoyBot(Bot):
             # our yardsticks) keep Forge's picks, as before.
             if decision.get("suggested") and MULTI_TARGET not in self.brain.forge_hint_dropout:
                 return None
+            # "X target creatures" before X is known reaches us with max 0:
+            # Forge's AI has picked how many; keep its pick.
+            if decision.get("max", 1) <= 0:
+                return None
             # Forge's AI picked nobody for "up to N targets" (Wicked Slumber cast
             # at no one while three players had creatures): then I pick them.
             return self._pick_several_targets(decision)

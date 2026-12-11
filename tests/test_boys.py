@@ -1008,3 +1008,5 @@ class ForgeHintDropoutTest(unittest.TestCase):
         fan.brain = Brain("tester_multi2", weights={"target": {"forge_suggested": 50.0}},
                           forge_hint_dropout={"multi_target": 0.0})
         self.assertEqual(sorted(fan.choose_targets(dict(decision, min=0, max=3))), [0, 1])
+        # "X target creatures" with X still unknown (max 0): Forge's pick stands.
+        self.assertIsNone(fan.choose_targets(dict(decision, min=0, max=0)))
