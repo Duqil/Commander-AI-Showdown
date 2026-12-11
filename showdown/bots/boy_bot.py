@@ -27,7 +27,7 @@ import random
 
 from showdown.bots.base import Bot, Decision
 from showdown.bots.simple_bot import own_graveyard_pick
-from showdown.boys import modes, critic, explain, features, threat
+from showdown.boys import modes, critic, explain, features, profile, threat
 from showdown.boys.brain import Step
 from showdown.boys.reward import (BROKE_A_DEAL, DAMAGE_TAKEN, GOOD_ANSWER, GOOD_ANSWER_MIN, OFFER_DECLINED, OFFER_MADE, PARTNER_BROKE_MY_DEAL,
                                   attack_bonus, creature_value, damage_weight, game_reward,
@@ -71,6 +71,7 @@ class BoyBot(Bot):
         self.reasons: list[dict] = []        # why, for the viewer's Reasons tab (explain.py); taken by pop_reasons()
         self.last_state: dict | None = None  # the table as we last saw it
         self.result: dict | None = None      # filled in by game_over()
+        self.deck_file: str | None = None    # my deck file, set by the game runner (deck profile)
         self.deck: str | None = None         # our commander's name, as first seen (for the critic)
         # What happened on each of our own turns:
         #   {turn: [damage to opponents, knockouts, cards drawn, cards discarded to hand size]}
@@ -248,6 +249,7 @@ class BoyBot(Bot):
 
     def choose_targets(self, decision: Decision) -> list[int] | None:
         self._observe(decision["state"])
+        decision["deck_profile"] = self._deck_profile()
         if not decision["candidates"]:
             return None
         if decision.get("max", 1) != 1:
@@ -264,6 +266,18 @@ class BoyBot(Bot):
         picked = self._pick("target", features.target_options(decision),
                             [c.get("name", "?") for c in decision["candidates"]])
         return [decision["candidates"][picked]["index"]]
+
+    def _deck_profile(self) -> dict | None:
+        """What my deck as a whole wants (boys/profile.py), read once per deck.
+        None without a deck file or Forge's card files: then milling.py uses
+        what it can see of my cards instead."""
+        if not self.deck_file:
+            return None
+        try:
+            p = profile.deck_profile(self.deck_file)
+        except (OSError, ValueError):
+            return None
+        return {"self_mill_value": p["self_mill_value"], "exile_use": p["exile_use"]}
 
     def _pick_several_targets(self, decision: Decision) -> list[int]:
         """Up to N targets, one at a time: each time another one or "stop".

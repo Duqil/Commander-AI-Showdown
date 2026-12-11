@@ -241,6 +241,9 @@ class Forge:
         already ends very long games as a draw, see GameLimits.java; this
         catches a loop where Forge never asks Python anything.)
         """
+        for seat in seats:
+            if seat.bot is not None and hasattr(seat.bot, "deck_file"):
+                seat.bot.deck_file = str(Path(seat.deck).resolve())  # for the deck profile (boys/profile.py)
         if self.conn is not None and self.games >= self.MAX_GAMES:
             self.close()
         if self.conn is None:
