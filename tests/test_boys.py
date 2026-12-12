@@ -980,9 +980,11 @@ class ForgeHintDropoutTest(unittest.TestCase):
         self.assertIsNone(BoyBot("tester_multi", learn=False, seed=1).choose_targets(
             dict(decision, suggested=[0, 1])))
 
-    def test_repeat_activation_input_and_loop_guard(self):
+    def test_repeat_no_change_input_and_loop_guard(self):
         # Nahiri re-equipped Plate Armor to herself for free 12,657 times in one
-        # turn (m43 time-limit draws). Repeats get an input; a loop gets cut off.
+        # turn (m43 time-limit draws). Adam: no dislike for plain repeats (they
+        # can be cool); only from the 8th use in a row that changed nothing,
+        # and a 40-uses-per-turn safety stop.
         from showdown.bots import boy_bot
         from showdown.bots.boy_bot import BoyBot
         from showdown.boys.brain import Brain
@@ -993,12 +995,22 @@ class ForgeHintDropoutTest(unittest.TestCase):
         decision = {"state": table(), "options": [equip]}
         picks = [bot.choose_play(dict(decision)) for _ in range(boy_bot.LOOP_GUARD + 5)]
         self.assertEqual(picks[0], 0)
-        self.assertIn(None, picks)  # the guard passed at last
+        self.assertIn(None, picks)  # the safety stop passed at last
         self.assertLessEqual(picks.index(None), boy_bot.LOOP_GUARD)
-        self.assertAlmostEqual(bot.steps[1].options[0]["repeat_activation"], 0.1)
-        # A new turn starts the count again.
+        seen = [s.options[0].get("repeat_no_change") for s in bot.steps]
+        self.assertTrue(all(v is None for v in seen[:boy_bot.NO_CHANGE_START]))  # first 8: no dislike
+        self.assertAlmostEqual(seen[boy_bot.NO_CHANGE_START], 0.1)
+        # A repeat that changes the table (a pump growing a creature) never gets it.
+        pumper = BoyBot("tester_loop", learn=False, seed=1)
+        pumper.brain = bot.brain
+        state = table()
+        for n in range(15):
+            state = dict(state, players=[dict(p, life=p["life"] - (1 if i == 1 else 0)) for i, p in enumerate(state["players"])])
+            pumper.choose_play({"state": state, "options": [equip]})
+        self.assertTrue(all("repeat_no_change" not in s.options[0] for s in pumper.steps))
+        # A new turn starts over.
         bot.choose_play({"state": dict(table(), turn=6), "options": [equip]})
-        self.assertNotIn("repeat_activation", bot.steps[-1].options[0])
+        self.assertNotIn("repeat_no_change", bot.steps[-1].options[0])
 
     def test_multi_target_handover_step_2(self):
         # Forge handover step 2 (2026-12-11): a brain with a "multi_target" share
