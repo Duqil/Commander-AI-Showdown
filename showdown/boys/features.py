@@ -25,7 +25,7 @@ import re
 from typing import Any
 
 from showdown.bots.simple_bot import SimpleBot, full_hand_bounce
-from showdown.boys import cards, colors, combat, commander, facts, mana, milling, removal, sides, threat, timing
+from showdown.boys import cards, cast_value, colors, combat, commander, facts, mana, milling, removal, sides, threat, timing
 from showdown.deals import DEAL_TYPES, GIFT_TEXT, HURT_DAMAGE, PAY_LENGTHS, biggest_threat_card, can_hit, card_of, gift_cards, recurring_gift_cards, removal_cards, removes
 
 Features = dict[str, float]
@@ -232,6 +232,9 @@ def play_options(decision: Decision) -> list[Features]:
             "combat_spell_outside_combat": _flag(combat_spell(option) and state["phase"] not in combat.COMBAT_STEPS),
             **x_timing_features(option, state, decision["options"]),
             "etb_no_target": etb_no_target(option),
+            # A spell whose own effect has nothing to aim at right now, and the
+            # cast triggers it would set off on my board anyway (cast_value.py).
+            **cast_value.play_features(option, state),
             # Mana this turn and next (mana.py): tapping out, waiting a turn, which land.
             **mana.tap_out_features(option, threat.me(state), when["my_main"], my_lead(state)),
             **mana.combo_timing_features(option, threat.me(state), when["my_main"]),
