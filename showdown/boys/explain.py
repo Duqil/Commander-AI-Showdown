@@ -106,6 +106,8 @@ LABELS = {
     "spell_discounted": "cheaper right now",
     "discount_enabler_first_fits": "makes a spell in my hand cheaper, both fit",
     "discount_waits_for_enabler": "would be cheaper after another card",
+    "spell_hits_nothing": "the spell has nothing to hit right now",
+    "cast_triggers_mine": "casting it sets off my cards' triggers",
 }
 
 

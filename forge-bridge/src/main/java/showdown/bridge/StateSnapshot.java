@@ -106,6 +106,8 @@ public final class StateSnapshot {
             pj.addProperty("lost", p.hasLost());
             pj.addProperty("hand_size", p.getCardsIn(ZoneType.Hand).size());
             pj.addProperty("library_size", p.getCardsIn(ZoneType.Library).size());
+            // For "whenever you cast your second spell each turn" (Python cast_value.py).
+            pj.addProperty("spells_cast_this_turn", p.getSpellsCastThisTurn());
             pj.add("battlefield", cards(p.getCardsIn(ZoneType.Battlefield)));
             pj.add("graveyard", cards(p.getCardsIn(ZoneType.Graveyard)));
             pj.add("command", cards(p.getCardsIn(ZoneType.Command)));

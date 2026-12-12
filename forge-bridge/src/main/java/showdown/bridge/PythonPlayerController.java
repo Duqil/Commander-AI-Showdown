@@ -462,6 +462,11 @@ public class PythonPlayerController extends PlayerControllerAi {
                 // nothing to hit right now: it would only be its body.
                 o.addProperty("etb_no_target", true);
             }
+            if (sa.isSpell() && !sa.getHostCard().isPermanent() && spellHitsNothing(sa)) {
+                // An instant or sorcery whose "up to" targets have nothing to
+                // aim at right now: legal to cast, but it would do nothing.
+                o.addProperty("hits_nothing", true);
+            }
             if (sa.getHostCard().getZone() != null) {
                 // Where the card is: "Hand", "Exile" (impulse draw: playable for a short time), "Graveyard"...
                 o.addProperty("zone", sa.getHostCard().getZone().getZoneType().name());
@@ -888,6 +893,46 @@ public class PythonPlayerController extends PlayerControllerAi {
             // odd cards: assume it has targets
         }
         return false;
+    }
+
+    /**
+     * An instant or sorcery that would do nothing right now: it has parts with
+     * targets, none of them has anything legal to aim at (only "up to" targets
+     * can be empty and still be cast), and its other parts only act on those
+     * targets or move the spell itself. Reconstruct History with no artifact,
+     * enchantment, instant, sorcery or planeswalker card in my graveyard: all
+     * five "up to one target" parts are empty, and "exile it" is all that is left.
+     * A part that does something on its own (draw a card, deal damage to each
+     * opponent) means the spell does something, so no flag.
+     */
+    private static boolean spellHitsNothing(SpellAbility sa) {
+        boolean targets = false;
+        try {
+            for (SpellAbility a = sa; a != null; a = a.getSubAbility()) {
+                if (a.usesTargeting()) {
+                    targets = true;
+                    if (!a.getTargetRestrictions().getAllCandidates(a).isEmpty()) {
+                        return false;
+                    }
+                } else if (!actsOnTargetsOrItself(a)) {
+                    return false;
+                }
+            }
+        } catch (RuntimeException e) {
+            return false; // odd cards: say nothing
+        }
+        return targets;
+    }
+
+    /** A part without targets that only works on earlier targets, or moves the spell card itself. */
+    private static boolean actsOnTargetsOrItself(SpellAbility a) {
+        String defined = String.valueOf(a.getParam("Defined"));
+        if (defined.startsWith("Targeted") || defined.startsWith("Parent") || defined.startsWith("Remembered")
+                || defined.equals("Self")) {
+            return true;
+        }
+        // "Exile CARDNAME" after the spell resolves: a move from the stack.
+        return a.getApi() == forge.game.ability.ApiType.ChangeZone && "Stack".equals(a.getParam("Origin"));
     }
 
     /**
