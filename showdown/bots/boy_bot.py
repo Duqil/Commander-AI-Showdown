@@ -45,6 +45,16 @@ NO_FORGE_HINT = os.environ.get("SHOWDOWN_NO_FORGE_HINT") == "1"
 MULTI_TARGET = "multi_target"  # forge_hint_dropout key for "pick several targets" (handover step 2)
 
 
+LOOP_GUARD = 40  # the same ability more often than this in one turn: pass (choose_play)
+
+
+def activation_key(option: dict) -> tuple | None:
+    """Which ability an option activates (None for spells and lands)."""
+    if option.get("is_land") or option.get("is_spell"):
+        return None
+    return option.get("card", {}).get("id"), option.get("description", "")
+
+
 def play_labels(options: list[dict]) -> list[str]:
     """Names for the play options (and "pass" last), for the Reasons tab."""
     out = []
@@ -90,6 +100,10 @@ class BoyBot(Bot):
         # Good answers (reward.py, "A good answer pays too"): {my own turn: look-ahead
         # gain of the answers I cast on other players' turns after it}.
         self.answers: dict[int, float] = {}
+        # How often I activated each ability this turn ({(card id, text): times}),
+        # see choose_play: the "repeat_activation" input and the loop guard.
+        self.activations: dict[tuple, int] = {}
+        self.activation_turn = -1
         self.accepted: dict[int, Step] = {}  # deal id -> the "accept" choice that made the deal
         self.offer_steps: list[Step] = []    # the two choices behind the offer we just made
         self.offered: dict[int, Step] = {}   # deal id -> the "which deal" choice of an offer that was accepted
@@ -245,8 +259,26 @@ class BoyBot(Bot):
         self._observe(decision["state"])
         options = decision["options"]
         feats = features.play_options(decision)
+        turn = decision["state"].get("turn", 0)
+        if turn != self.activation_turn:
+            self.activations, self.activation_turn = {}, turn
+        keys = [activation_key(o) for o in options]
+        for f, key in zip(feats, keys):
+            if key is not None and self.activations.get(key):
+                # The same ability again this turn (learnable, brain.py). Some
+                # repeats are fine (pump {R}: +1/+0); some go round in circles
+                # (Nahiri re-equipping Plate Armor to herself for free, 2026-12-12).
+                f["repeat_activation"] = min(self.activations[key], 10) / 10
         picked = self._pick("play", feats, play_labels(options))
         if picked < len(options):
+            key = keys[picked]
+            if key is not None:
+                self.activations[key] = self.activations.get(key, 0) + 1
+                if self.activations[key] > LOOP_GUARD:
+                    # Loop guard, not a play rule: an ability used this often in
+                    # one turn is a loop that would run the game into the time
+                    # limit. Pass instead.
+                    return None
             self._note_answer(decision["state"], feats[picked])
         # The extra last option is "pass".
         return None if picked == len(options) else options[picked]["index"]
@@ -503,3 +535,4 @@ class BoyBot(Bot):
         self.offered = {}
         self.combat_hits, self.knocked_out, self.lost, self.attacked, self.hit_weights = {}, {}, {}, {}, {}
         self.my_turns, self.taken, self.answers = [], {}, {}
+        self.activations, self.activation_turn = {}, -1

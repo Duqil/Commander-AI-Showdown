@@ -96,6 +96,7 @@ LABELS = {
     "evasion_gain_mine": "my creatures become hard to block",
     "evasion_gain_theirs": "their creatures become hard to block",
     "land_unlocks_play": "this land lets me cast more this turn",
+    "repeat_activation": "the same ability again this turn",
     "mill_me": "mill myself", "mill_me_fuel": "my deck wants cards in my graveyard",
     "mill_me_decking": "my library would get small", "mill_opponent": "mill an opponent",
     "mill_opp_feeds": "their cards like a full graveyard", "mill_opp_decking": "their library would get small",
