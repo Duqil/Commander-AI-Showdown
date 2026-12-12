@@ -980,6 +980,26 @@ class ForgeHintDropoutTest(unittest.TestCase):
         self.assertIsNone(BoyBot("tester_multi", learn=False, seed=1).choose_targets(
             dict(decision, suggested=[0, 1])))
 
+    def test_repeat_activation_input_and_loop_guard(self):
+        # Nahiri re-equipped Plate Armor to herself for free 12,657 times in one
+        # turn (m43 time-limit draws). Repeats get an input; a loop gets cut off.
+        from showdown.bots import boy_bot
+        from showdown.bots.boy_bot import BoyBot
+        from showdown.boys.brain import Brain
+        equip = {"index": 0, "card": {"name": "Plate Armor", "id": 323, "type": "Artifact", "cmc": 3},
+                 "description": "Equip {3}", "is_land": False, "is_spell": False, "is_ability": True}
+        bot = BoyBot("tester_loop", learn=False, seed=1)
+        bot.brain = Brain("tester_loop", weights={"play": {"pass_on_my_main": -50.0}})  # never wants to pass
+        decision = {"state": table(), "options": [equip]}
+        picks = [bot.choose_play(dict(decision)) for _ in range(boy_bot.LOOP_GUARD + 5)]
+        self.assertEqual(picks[0], 0)
+        self.assertIn(None, picks)  # the guard passed at last
+        self.assertLessEqual(picks.index(None), boy_bot.LOOP_GUARD)
+        self.assertAlmostEqual(bot.steps[1].options[0]["repeat_activation"], 0.1)
+        # A new turn starts the count again.
+        bot.choose_play({"state": dict(table(), turn=6), "options": [equip]})
+        self.assertNotIn("repeat_activation", bot.steps[-1].options[0])
+
     def test_multi_target_handover_step_2(self):
         # Forge handover step 2 (2026-12-11): a brain with a "multi_target" share
         # picks several targets himself; Forge's picks are only a hint.

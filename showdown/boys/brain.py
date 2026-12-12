@@ -120,6 +120,9 @@ DEFAULT_WEIGHTS = {"simple_prior": 2.0, "attack_zero_power": -3.0, "forge_sugges
                    "mill_me": -0.5, "mill_me_fuel": 8.0, "mill_me_decking": -4.0,
                    "mill_opponent": 0.5, "mill_opp_feeds": -1.5, "mill_opp_decking": 3.0,
                    "attack_burns_library": 1.0,
+                   # The same ability again this turn (boy_bot.choose_play, 2026-12-12):
+                   # 0.1 per earlier use, up to 1.0. Starts disliked, learnable.
+                   "repeat_activation": -3.0,
                    "opp_choice": -0.5, "opp_choice_worst": 2.0, "opp_choice_dodges": -1.0,
                    # Attacks (2026-12-07): paying attack taxes eats mana (learnable),
                    # and a mild pull to stay home when blocking could keep me alive.
