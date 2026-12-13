@@ -100,6 +100,9 @@ DEFAULT_WEIGHTS = {"simple_prior": 2.0, "attack_zero_power": -3.0, "forge_sugges
                    # 2026-12-12): starts disliked, but cast triggers on my board
                    # (Wizards that burn, prowess) can still make it worth it.
                    "spell_hits_nothing": -2.0, "cast_triggers_mine": 1.0,
+                   # What a bounce really takes away (bounce.py, Adam 2026-12-13):
+                   # a token gone for good, counters, auras, commander tax.
+                   "bounce_value": 1.0,
                    # Mana this turn and next (mana.py, 2026-11-16).
                    "taps_out_holding_instant": -0.4, "taps_out_holding_counter": -0.4,
                    "taps_out_holding_counter_ahead": -2.0, "enemy_spell_only_mine": -3.0,
