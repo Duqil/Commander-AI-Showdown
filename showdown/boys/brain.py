@@ -100,6 +100,20 @@ DEFAULT_WEIGHTS = {"simple_prior": 2.0, "attack_zero_power": -3.0, "forge_sugges
                    # 2026-12-12): starts disliked, but cast triggers on my board
                    # (Wizards that burn, prowess) can still make it worth it.
                    "spell_hits_nothing": -2.0, "cast_triggers_mine": 1.0,
+                   # Sacrifice as a cost (sacrifice.py, Adam 2026-12-13): a play that
+                   # costs a creature starts a little disliked, a lot if only my
+                   # commander could pay, less for a token or a creature about to die.
+                   # Using an ability again while my first use still waits on the
+                   # stack, and giving away a "hurts me at my upkeep" permanent long
+                   # before my upkeep, start disliked too. All learnable.
+                   "sac_cost": -0.5, "sac_cost_commander": -4.0, "sac_cost_card": -2.0,
+                   "sac_cost_token": 0.3, "sac_cost_doomed": 1.0,
+                   "same_ability_on_stack": -3.0, "dump_drawback_early": -1.5,
+                   # Which creature to sacrifice: keep the commander and real cards,
+                   # give up tokens, creatures that come back, and ones about to die.
+                   "sac_pick_commander": -3.0, "sac_pick_token": 1.0, "sac_pick_card": -1.5,
+                   "sac_pick_power": -0.5, "sac_pick_doomed": 2.0, "sac_pick_comes_back": 1.0,
+                   "sac_pick_stolen": 1.0, "sac_pick_hurts_me": 2.0,
                    # What a bounce really takes away (bounce.py, Adam 2026-12-13):
                    # a token gone for good, counters, auras, commander tax.
                    "bounce_value": 1.0,
@@ -232,7 +246,7 @@ CARD_RATE = 0.5
 CARD_SHRINK = 0.0005
 
 DECISION_KINDS = ("mulligan", "play", "attack", "target", "pick_card", "keyword_cost", "offer_whether", "offer_type",
-                  "offer", "answer", "mode")
+                  "offer", "answer", "mode", "sacrifice")
 
 
 @dataclass

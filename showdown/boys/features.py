@@ -25,7 +25,8 @@ import re
 from typing import Any
 
 from showdown.bots.simple_bot import SimpleBot, full_hand_bounce
-from showdown.boys import bounce, cards, cast_value, colors, combat, commander, facts, mana, milling, removal, sides, threat, timing
+from showdown.boys import (bounce, cards, cast_value, colors, combat, commander, facts, mana, milling, removal, sacrifice,
+                           sides, threat, timing)
 from showdown.deals import DEAL_TYPES, GIFT_TEXT, HURT_DAMAGE, PAY_LENGTHS, biggest_threat_card, can_hit, card_of, gift_cards, recurring_gift_cards, removal_cards, removes
 
 Features = dict[str, float]
@@ -235,6 +236,9 @@ def play_options(decision: Decision) -> list[Features]:
             # A spell whose own effect has nothing to aim at right now, and the
             # cast triggers it would set off on my board anyway (cast_value.py).
             **cast_value.play_features(option, state),
+            # The price of a sacrifice cost, the same ability already on the
+            # stack, and handing away a permanent that hurts me (sacrifice.py).
+            **sacrifice.play_features(option, state),
             # Mana this turn and next (mana.py): tapping out, waiting a turn, which land.
             **mana.tap_out_features(option, threat.me(state), when["my_main"], my_lead(state)),
             **mana.combo_timing_features(option, threat.me(state), when["my_main"]),

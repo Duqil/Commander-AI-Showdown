@@ -109,6 +109,24 @@ LABELS = {
     "discount_waits_for_enabler": "would be cheaper after another card",
     "spell_hits_nothing": "the spell has nothing to hit right now",
     "cast_triggers_mine": "casting it sets off my cards' triggers",
+    "sac_cost": "it costs a sacrifice",
+    "sac_cost_commander": "it would cost my commander",
+    "sac_cost_card": "it would cost a real card",
+    "sac_cost_token": "it would only cost a token",
+    "sac_cost_doomed": "it would cost a creature that dies anyway",
+    "same_ability_on_stack": "I already used it (still on the stack)",
+    "dump_drawback": "gets rid of my card that hurts me",
+    "dump_drawback_early": "my upkeep is still far away",
+    "sac_pick": "a sacrifice",
+    "sac_pick_commander": "my commander",
+    "sac_pick_token": "a token",
+    "sac_pick_card": "a real card",
+    "sac_pick_power": "its power",
+    "sac_pick_doomed": "it dies anyway",
+    "sac_pick_comes_back": "it comes back",
+    "sac_pick_stolen": "not my own card",
+    "sac_pick_hurts_me": "it hurts me at my upkeep",
+    "sac_pick_creature": "a creature",
 }
 
 
@@ -161,7 +179,7 @@ def explain(brain, kind: str, options: list[dict], picked: int, probs: list[floa
 
 
 KIND_WORDS = {"play": "Plays", "attack": "Attacks", "target": "Targets", "mode": "Chooses mode",
-              "mulligan": "Mulligan", "pick_card": "Picks", "keyword_cost": "Extra cost"}
+              "mulligan": "Mulligan", "pick_card": "Picks", "keyword_cost": "Extra cost", "sacrifice": "Sacrifices"}
 
 
 def strength(v: float) -> str:

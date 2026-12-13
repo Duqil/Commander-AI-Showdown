@@ -27,7 +27,7 @@ import random
 
 from showdown.bots.base import Bot, Decision
 from showdown.bots.simple_bot import own_graveyard_pick
-from showdown.boys import modes, critic, explain, features, profile, threat
+from showdown.boys import modes, critic, explain, features, profile, sacrifice, threat
 from showdown.boys.brain import Step
 from showdown.boys.reward import (BROKE_A_DEAL, DAMAGE_TAKEN, GOOD_ANSWER, GOOD_ANSWER_MIN, OFFER_DECLINED, OFFER_MADE, PARTNER_BROKE_MY_DEAL,
                                   attack_bonus, creature_value, damage_weight, game_reward,
@@ -43,6 +43,7 @@ FORGE_HINT = "forge_suggested"  # Forge's AI's pick, as an input (hidden now and
 # SHOWDOWN_NO_FORGE_HINT=1: never show the Boys Forge's pick either.
 NO_FORGE_HINT = os.environ.get("SHOWDOWN_NO_FORGE_HINT") == "1"
 MULTI_TARGET = "multi_target"  # forge_hint_dropout key for "pick several targets" (handover step 2)
+SACRIFICE = "sacrifice"  # forge_hint_dropout key for "which creature to sacrifice" (handover step 4, costs)
 
 
 LOOP_GUARD = 40  # the same ability more often than this in one turn: pass (choose_play)
@@ -396,6 +397,18 @@ class BoyBot(Bot):
         self._observe(decision["state"])
         pay = self._pick("keyword_cost", features.keyword_cost_options(decision), ["skip it", "pay it"]) == 1
         return decision.get("max", 1) if pay else 0
+
+    def choose_sacrifice(self, decision: Decision) -> int | None:
+        """Which creature a sacrifice cost gives up (Forge handover step 4,
+        sacrifice costs first: Adam, 2026-12-13). Only a Boy whose brain has a
+        "sacrifice" share in forge_hint_dropout picks, with Forge's pick as a
+        hint; the old Boys (our yardsticks) keep Forge's pick."""
+        self._observe(decision["state"])
+        cands = decision.get("candidates") or []
+        if len(cands) < 2 or SACRIFICE not in self.brain.forge_hint_dropout:
+            return None
+        picked = self._pick("sacrifice", sacrifice.pick_options(decision), [c.get("name", "?") for c in cands])
+        return cands[picked]["index"]
 
     def choose_card(self, decision: Decision) -> int | None:
         self._observe(decision["state"])
