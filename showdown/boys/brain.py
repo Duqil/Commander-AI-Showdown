@@ -114,6 +114,9 @@ DEFAULT_WEIGHTS = {"simple_prior": 2.0, "attack_zero_power": -3.0, "forge_sugges
                    "sac_pick_commander": -3.0, "sac_pick_token": 1.0, "sac_pick_card": -1.5,
                    "sac_pick_power": -0.5, "sac_pick_doomed": 2.0, "sac_pick_comes_back": 1.0,
                    "sac_pick_stolen": 1.0, "sac_pick_hurts_me": 2.0,
+                   # What a bounce really takes away (bounce.py, Adam 2026-12-13):
+                   # a token gone for good, counters, auras, commander tax.
+                   "bounce_value": 1.0,
                    # Mana this turn and next (mana.py, 2026-11-16).
                    "taps_out_holding_instant": -0.4, "taps_out_holding_counter": -0.4,
                    "taps_out_holding_counter_ahead": -2.0, "enemy_spell_only_mine": -3.0,
@@ -134,6 +137,10 @@ DEFAULT_WEIGHTS = {"simple_prior": 2.0, "attack_zero_power": -3.0, "forge_sugges
                    "mill_me": -0.5, "mill_me_fuel": 8.0, "mill_me_decking": -4.0,
                    "mill_opponent": 0.5, "mill_opp_feeds": -1.5, "mill_opp_decking": 3.0,
                    "attack_burns_library": 1.0,
+                   # The same ability used 8+ times in a row this turn with nothing
+                   # changing (boy_bot.choose_play, Adam 2026-12-12): 0.1 from the 8th,
+                   # up to 1.0. Starts disliked, learnable.
+                   "repeat_no_change": -3.0,
                    "opp_choice": -0.5, "opp_choice_worst": 2.0, "opp_choice_dodges": -1.0,
                    # Attacks (2026-12-07): paying attack taxes eats mana (learnable),
                    # and a mild pull to stay home when blocking could keep me alive.

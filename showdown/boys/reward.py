@@ -70,7 +70,10 @@ taken, it goes to the choices of my own turn before it (where I chose to
 keep mana open instead of tapping out) and to my choices on the other
 players' turns after it (the answer itself). Before this, a counter that
 stopped a big creature earned nothing until the end of the game, and
-holding mana only paid when I was being attacked. Nothing here knows card
+holding mana only paid when I was being attacked. Raised from 0.04 to 0.1
+(2026-12-13): a good bounce (gain ~0.9) earned 0.036, about as much as 7
+points of damage taken cost, so casting anything on another player's turn
+had been learned as mostly bad (Prime-c43). Nothing here knows card
 names: the gain is Forge's board score with and without the play.
 
 Politics (deals) have their own small penalties, see "Politics" below.
@@ -105,7 +108,8 @@ def damage_weight(threat_rank: float) -> float:
 CARD_DRAWN = 0.01
 DAMAGE_TAKEN = -0.005   # per point of life lost on other players' turns (see the notes above)
 DISCARDED = -0.03
-GOOD_ANSWER = 0.04      # per point of look-ahead gain (0..3) of an answer cast on another player's turn
+GOOD_ANSWER = 0.1       # per point of look-ahead gain (0..3) of an answer cast on another player's turn
+                        # (0.04 until 2026-12-13: too small to beat the blame for damage taken that turn)
 GOOD_ANSWER_MIN = 0.5   # smaller gains don't count: "clearly helped" only
 
 
