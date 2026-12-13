@@ -45,6 +45,31 @@ NO_FORGE_HINT = os.environ.get("SHOWDOWN_NO_FORGE_HINT") == "1"
 MULTI_TARGET = "multi_target"  # forge_hint_dropout key for "pick several targets" (handover step 2)
 
 
+LOOP_GUARD = 40  # the same ability more often than this in one turn: pass (choose_play)
+NO_CHANGE_START = 8  # uses in a row that changed nothing before "repeat_no_change" shows (Adam)
+
+
+def table_fingerprint(state: dict) -> str:
+    """What's on the table, compactly: life, cards in each zone, and each
+    permanent's tapped state, size, counters and what it's attached to.
+    Two equal fingerprints = the last action changed nothing anyone can see."""
+    rows = []
+    for p in state.get("players", []):
+        perms = sorted((str(c.get("id")), bool(c.get("tapped")), c.get("power"), c.get("toughness"),
+                        str(c.get("counters", "")), str(c.get("attached_to", c.get("attached", ""))))
+                       for c in p.get("battlefield", []))
+        rows.append((p.get("name"), p.get("life"), p.get("hand_size", len(p.get("hand", []))),
+                     p.get("library_size"), len(p.get("graveyard", [])), len(p.get("exile", [])), perms))
+    return repr((rows, state.get("stack_size", 0)))
+
+
+def activation_key(option: dict) -> tuple | None:
+    """Which ability an option activates (None for spells and lands)."""
+    if option.get("is_land") or option.get("is_spell"):
+        return None
+    return option.get("card", {}).get("id"), option.get("description", "")
+
+
 def play_labels(options: list[dict]) -> list[str]:
     """Names for the play options (and "pass" last), for the Reasons tab."""
     out = []
@@ -90,6 +115,13 @@ class BoyBot(Bot):
         # Good answers (reward.py, "A good answer pays too"): {my own turn: look-ahead
         # gain of the answers I cast on other players' turns after it}.
         self.answers: dict[int, float] = {}
+        # Abilities I activated this turn ({(card id, text): times}) and how many
+        # of those uses in a row changed nothing on the table (choose_play: the
+        # "repeat_no_change" input and the loop guard).
+        self.activations: dict[tuple, int] = {}
+        self.no_change: dict[tuple, int] = {}
+        self.last_activation: tuple | None = None   # (key, table fingerprint when I picked it)
+        self.activation_turn = -1
         self.accepted: dict[int, Step] = {}  # deal id -> the "accept" choice that made the deal
         self.offer_steps: list[Step] = []    # the two choices behind the offer we just made
         self.offered: dict[int, Step] = {}   # deal id -> the "which deal" choice of an offer that was accepted
@@ -245,8 +277,35 @@ class BoyBot(Bot):
         self._observe(decision["state"])
         options = decision["options"]
         feats = features.play_options(decision)
+        turn = decision["state"].get("turn", 0)
+        if turn != self.activation_turn:
+            self.activations, self.no_change, self.last_activation, self.activation_turn = {}, {}, None, turn
+        table = table_fingerprint(decision["state"])
+        if self.last_activation is not None:
+            # Did my last ability change anything on the table?
+            key, before = self.last_activation
+            self.no_change[key] = self.no_change.get(key, 0) + 1 if table == before else 0
+            self.last_activation = None
+        keys = [activation_key(o) for o in options]
+        for f, key in zip(feats, keys):
+            streak = self.no_change.get(key, 0) if key is not None else 0
+            if streak >= NO_CHANGE_START:
+                # The same ability used again and again this turn with nothing
+                # changing (Nahiri re-equipping Plate Armor to herself for free,
+                # 2026-12-12). Repeats that DO change things (a pump that keeps
+                # growing a creature) never get this. Learnable (brain.py).
+                f["repeat_no_change"] = min(1.0, (streak - NO_CHANGE_START + 1) / 10)
         picked = self._pick("play", feats, play_labels(options))
         if picked < len(options):
+            key = keys[picked]
+            if key is not None:
+                self.activations[key] = self.activations.get(key, 0) + 1
+                self.last_activation = (key, table)
+                if self.activations[key] > LOOP_GUARD:
+                    # Loop guard, not a play rule: an ability used this often in
+                    # one turn is a loop that would run the game into the time
+                    # limit. Pass instead.
+                    return None
             self._note_answer(decision["state"], feats[picked])
         # The extra last option is "pass".
         return None if picked == len(options) else options[picked]["index"]
@@ -503,3 +562,4 @@ class BoyBot(Bot):
         self.offered = {}
         self.combat_hits, self.knocked_out, self.lost, self.attacked, self.hit_weights = {}, {}, {}, {}, {}
         self.my_turns, self.taken, self.answers = [], {}, {}
+        self.activations, self.no_change, self.last_activation, self.activation_turn = {}, {}, None, -1
