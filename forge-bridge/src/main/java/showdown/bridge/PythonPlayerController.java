@@ -50,6 +50,7 @@ import java.util.Map;
  *      choose_targets - the targets of the play Python just chose
  *   3. attack         - which creatures attack which player
  *      keyword_cost   - pay an optional extra cost (casualty, offspring...) or not
+ *      choose_sacrifice - which creature a "sacrifice a creature" cost gives up
  *   4. pick_card      - cards you pick for yourself: lands from a library search
  *                       (any fetch land), or "look at the top N" (Drawn from Dreams)
  *
@@ -474,6 +475,12 @@ public class PythonPlayerController extends PlayerControllerAi {
             if (sa.costHasManaX()) {
                 o.addProperty("max_x", maxXCached(sa)); // the biggest X we could pay right now
             }
+            JsonObject sacrifice = sacrificePrice(sa);
+            if (sacrifice != null) {
+                // The play costs a creature (or another permanent): which ones could
+                // pay, and which one Forge's AI would give up. Python sees the price.
+                o.add("sacrifice_cost", sacrifice);
+            }
             options.add(o);
         }
         JsonObject extra = new JsonObject();
@@ -498,6 +505,152 @@ public class PythonPlayerController extends PlayerControllerAi {
         List<SpellAbility> chosen = new ArrayList<>();
         chosen.add(sa);
         return chosen; // Forge then calls playChosenSpellAbility(), which the AI handles
+    }
+
+    // ------------------------------------------------------------------
+    // 2c. Sacrifice as a cost ("Sacrifice a creature: ...")
+    // ------------------------------------------------------------------
+
+    /**
+     * The price of a play whose cost sacrifices something that isn't the card
+     * itself (Jinxed Idol: "Sacrifice a creature: ..."). Python used to see
+     * such an ability as free, and Forge's AI then gave up its "worst"
+     * creature, which was often the commander (its only creature).
+     *
+     * {"amount": 1, "candidates": [cards], "forge_pick": card id}, or null
+     * when the play sacrifices nothing (or only itself, like a Treasure).
+     */
+    private JsonObject sacrificePrice(SpellAbility sa) {
+        if (sa.getPayCosts() == null || sa.isLandAbility()) {
+            return null;
+        }
+        for (forge.game.cost.CostPart part : sa.getPayCosts().getCostParts()) {
+            if (!(part instanceof forge.game.cost.CostSacrifice sac) || sac.payCostFromSource()
+                    || "All".equals(sac.getAmount()) || "OriginalHost".equals(sac.getType())) {
+                continue;
+            }
+            try {
+                int amount = sac.getAbilityAmount(sa);
+                CardCollection cands = new CardCollection(forge.game.card.CardLists.getValidCards(
+                        getPlayer().getCardsIn(ZoneType.Battlefield), sac.getType().split(";"),
+                        getPlayer(), sa.getHostCard(), sa));
+                if (cands.isEmpty()) {
+                    return null;
+                }
+                JsonObject out = new JsonObject();
+                out.addProperty("amount", amount);
+                JsonArray list = new JsonArray();
+                for (Card c : cands) {
+                    list.add(StateSnapshot.card(c));
+                }
+                out.add("candidates", list);
+                Card pick = forgeSacrificePick(cands, sa);
+                if (pick != null) {
+                    out.addProperty("forge_pick", pick.getId());
+                }
+                return out;
+            } catch (RuntimeException e) {
+                return null; // an odd cost: no price shown, as before
+            }
+        }
+        return null;
+    }
+
+    /** The card Forge's AI would sacrifice from this list: its "SacCost" preference, else its least valuable one. */
+    private Card forgeSacrificePick(CardCollection cands, SpellAbility sa) {
+        Card pref = ComputerUtil.getCardPreference(getPlayer(), sa.getHostCard(), "SacCost", cands, sa);
+        return pref != null ? pref : forge.ai.ComputerUtilCard.getWorstAI(cands);
+    }
+
+    /** The play being put on the stack right now (for the sacrifice question). */
+    private SpellAbility playing;
+
+    /**
+     * Forge's AI pays the costs of the play Python chose. For "sacrifice a
+     * creature" it asks its simulation picker, which asks an "interceptor"
+     * first when there is one. We put one in place while our play is paid:
+     * Python (choose_sacrifice) picks which creature goes, with Forge's pick
+     * as a hint. Python may answer null: then Forge's pick stays (old Boys,
+     * SimpleBot). Casualty's sacrifice is paid here too.
+     */
+    @Override
+    public boolean playChosenSpellAbility(SpellAbility sa) {
+        if (sa.isLandAbility()) {
+            return super.playChosenSpellAbility(sa);
+        }
+        forge.ai.simulation.SpellAbilityPicker picker = getAi().getSimulationPicker();
+        if (picker == null) {
+            return super.playChosenSpellAbility(sa);
+        }
+        playing = sa;
+        picker.setInterceptor(new SacrificeAsker(picker));
+        try {
+            return super.playChosenSpellAbility(sa);
+        } finally {
+            picker.setInterceptor(null);
+            playing = null;
+        }
+    }
+
+    /**
+     * Answers the picker's "which card?" while our play is paid. Only
+     * sacrifices reach it (the picker asks for hidden zone changes only in
+     * Forge's full simulation mode, which we don't use). Modes go back to
+     * Forge's normal choice.
+     */
+    private final class SacrificeAsker extends forge.ai.simulation.SpellAbilityChoicesIterator {
+        private final forge.ai.simulation.SpellAbilityPicker picker;
+
+        SacrificeAsker(forge.ai.simulation.SpellAbilityPicker picker) {
+            super(null);
+            this.picker = picker;
+        }
+
+        @Override
+        public List<forge.game.spellability.AbilitySub> chooseModesForAbility(SpellAbility sa,
+                List<forge.game.spellability.AbilitySub> choices, int min, int num, boolean allowRepeat) {
+            picker.setInterceptor(null);
+            try {
+                return picker.chooseModeForAbility(sa, choices, min, num, allowRepeat);
+            } finally {
+                picker.setInterceptor(this);
+            }
+        }
+
+        @Override
+        public Card chooseCard(CardCollection fetchList) {
+            SpellAbility sa = playing;
+            Card suggestion = sa == null ? forge.ai.ComputerUtilCard.getWorstAI(fetchList)
+                    : forgeSacrificePick(fetchList, sa);
+            if (sa == null) {
+                return suggestion;
+            }
+            return askSacrifice(sa, fetchList, suggestion);
+        }
+    }
+
+    /** Ask Python which card to sacrifice; Forge's pick if it answers null or something odd. */
+    private Card askSacrifice(SpellAbility sa, CardCollection cands, Card suggestion) {
+        List<Card> list = new ArrayList<>(cands);
+        JsonObject extra = new JsonObject();
+        extra.add("spell", StateSnapshot.card(sa.getHostCard()));
+        extra.addProperty("description", sa.toString());
+        JsonArray arr = new JsonArray();
+        for (int i = 0; i < list.size(); i++) {
+            JsonObject c = StateSnapshot.card(list.get(i));
+            c.addProperty("index", i);
+            arr.add(c);
+        }
+        extra.add("candidates", arr);
+        if (suggestion != null && list.contains(suggestion)) {
+            extra.addProperty("suggested", list.indexOf(suggestion));
+        }
+        JsonElement choice = ask("choose_sacrifice", extra).get("choice");
+        if (isNull(choice)) {
+            return suggestion;
+        }
+        int i = choice.getAsInt();
+        return i >= 0 && i < list.size() ? list.get(i) : suggestion;
     }
 
     /**

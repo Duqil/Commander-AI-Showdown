@@ -282,6 +282,9 @@ public final class StateSnapshot {
             cj.addProperty("power", c.getNetPower());
             cj.addProperty("toughness", c.getNetToughness());
             cj.addProperty("sick", c.isSick());
+            if (c.getDamage() > 0) {
+                cj.addProperty("damage", c.getDamage()); // damage marked this turn (combat, burn)
+            }
         }
         if (c.getController() != null) {
             cj.addProperty("controller", c.getController().getName());

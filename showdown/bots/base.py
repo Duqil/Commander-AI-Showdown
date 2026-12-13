@@ -74,6 +74,16 @@ class Bot:
         """
         return None
 
+    def choose_sacrifice(self, decision: Decision) -> int | None:
+        """A play you chose costs a sacrifice ("Sacrifice a creature: ..."):
+        which one goes? Return a candidate "index", or None for Forge's pick.
+
+        decision["candidates"]: the cards that could pay, each with an "index".
+        decision["suggested"]: the index Forge's AI would sacrifice (its least valuable one).
+        decision["spell"]: the card whose cost this is.
+        """
+        return None
+
     def choose_card(self, decision: Decision) -> int | None:
         """Pick a card for yourself. Return a candidate index, or None to take
         what Forge's AI suggested. Two situations ask this:
