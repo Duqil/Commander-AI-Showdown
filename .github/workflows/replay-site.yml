@@ -25,8 +25,8 @@ jobs:
       name: github-pages
       url: ${{ steps.deploy.outputs.page_url }}
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
         with:
           python-version: "3.12"
       # A game uploaded straight from games/ gets its card pictures and title here,
@@ -40,11 +40,12 @@ jobs:
             git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
             git add pages/replays
             git commit -m "Finish uploaded replays (card pictures and title)"
-            git pull --rebase --quiet && git push
+            # A re-run of an old run can find main already finished: then skip the save-back.
+            git pull --rebase --quiet && git push || { git rebase --abort 2>/dev/null; echo "main already has these replays finished; not saving back"; }
           fi
       - run: python -m pages.build_site
-      - uses: actions/upload-pages-artifact@v3
+      - uses: actions/upload-pages-artifact@v5
         with:
           path: pages/_site
       - id: deploy
-        uses: actions/deploy-pages@v4
+        uses: actions/deploy-pages@v5
