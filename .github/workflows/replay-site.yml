@@ -13,17 +13,17 @@ permissions:
   contents: write   # to save finished replays back (see the "Finish uploaded games" step)
   pages: write
   id-token: write
+  actions: read     # lets the publish step find the site package made by the build job
 
 concurrency:
   group: replay-site
   cancel-in-progress: true
 
 jobs:
-  publish:
+  # Two jobs, like GitHub's own Pages example: "build" makes the site package,
+  # "publish" puts it live once the package is fully saved.
+  build:
     runs-on: ubuntu-latest
-    environment:
-      name: github-pages
-      url: ${{ steps.deploy.outputs.page_url }}
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-python@v7
@@ -47,5 +47,13 @@ jobs:
       - uses: actions/upload-pages-artifact@v5
         with:
           path: pages/_site
+
+  publish:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
       - id: deploy
         uses: actions/deploy-pages@v5
