@@ -269,6 +269,55 @@ public final class StateSnapshot {
         }
     }
 
+    /** "WUBRG" letters of a color set, in that order. */
+    private static String wubrg(forge.card.ColorSet colors) {
+        StringBuilder out = new StringBuilder();
+        if (colors.hasWhite()) out.append('W');
+        if (colors.hasBlue()) out.append('U');
+        if (colors.hasBlack()) out.append('B');
+        if (colors.hasRed()) out.append('R');
+        if (colors.hasGreen()) out.append('G');
+        return out.toString();
+    }
+
+    /**
+     * A commander's real color identity: every mana symbol on the card, its
+     * rules text and its back face, not just its cost. Terra costs {1}{R}{G}
+     * but leads a five-color deck (Adam's replay notes, 2026-12-16).
+     */
+    private static void addColorIdentity(JsonObject cj, Card c) {
+        try {
+            if (c.getRules() != null) {
+                cj.addProperty("color_identity", wubrg(c.getRules().getColorIdentity()));
+            }
+        } catch (RuntimeException e) {
+            // optional: Python falls back to the commander's cost
+        }
+    }
+
+    /**
+     * The other face of a two-faced card (a modal double-faced card such as
+     * Vastwood Fortification // Vastwood Thicket, or a transforming card):
+     * its name and type line. Public information: anyone may look at both
+     * faces. Bots use it to see that a spell can also be played as a land.
+     */
+    private static void addBackFace(JsonObject cj, Card c) {
+        try {
+            forge.card.CardRules rules = c.getRules();
+            if (rules == null || rules.getOtherPart() == null || c.isFaceDown() || c.isSplitCard()) {
+                return;
+            }
+            boolean showingBack = c.getCurrentStateName() != forge.card.CardStateName.Original;
+            forge.card.ICardFace other = showingBack ? rules.getMainPart() : rules.getOtherPart();
+            JsonObject back = new JsonObject();
+            back.addProperty("name", other.getName());
+            back.addProperty("type", other.getType().toString());
+            cj.add("back", back);
+        } catch (RuntimeException e) {
+            // optional
+        }
+    }
+
     public static JsonObject card(Card c) {
         JsonObject cj = new JsonObject();
         cj.addProperty("id", c.getId());
@@ -311,8 +360,10 @@ public final class StateSnapshot {
         }
         addGraveyardHints(cj, c);
         addKeywords(cj, c);
+        addBackFace(cj, c);
         if (c.isCommander()) {
             cj.addProperty("commander", true);
+            addColorIdentity(cj, c);
             if (c.getOwner() != null) {
                 // Commander tax: {2} more for each time it was already cast from the command zone.
                 cj.addProperty("commander_tax", 2 * c.getOwner().getCommanderCast(c));

@@ -41,11 +41,33 @@ def is_land(card: dict) -> bool:
     return "Land" in card.get("type", "")
 
 
+def land_on_back(card: dict) -> bool:
+    """A card whose other face is a land (Vastwood Fortification // Vastwood
+    Thicket, and every other "spell on the front, land on the back" card): it
+    can be played as my land drop. The bridge sends the back face's type."""
+    return not is_land(card) and "Land" in (card.get("back") or {}).get("type", "")
+
+
+def land_either_face(card: dict) -> bool:
+    return is_land(card) or land_on_back(card)
+
+
 def identity(player: dict) -> set[str]:
-    """My commander's colors (empty if we can't see the commander)."""
-    cards = player.get("command", []) + player.get("battlefield", [])
-    return {c for card in cards if card.get("commander")
-            for pip in pips(card.get("cost")) for c in pip}
+    """My commander's colors (empty if we can't see the commander).
+
+    The bridge sends the commander's real color identity ("color_identity"):
+    every mana symbol in its rules text and on its back face counts too. Terra
+    costs {1}{R}{G}, but her back face makes her deck five-color; reading only
+    the cost made a Cultivate fetch Islands as if blue were a "new" color
+    (Adam's replay notes, 2026-12-16). Older bridges don't send it: then the
+    cost is the best guess we have.
+    """
+    # Only my own commander: a stolen one on my battlefield doesn't change my deck.
+    cards = [c for c in player.get("command", []) + player.get("battlefield", [])
+             if c.get("commander") and c.get("owner", player.get("name")) == player.get("name")]
+    if any("color_identity" in card for card in cards):
+        return {c for card in cards for c in card.get("color_identity", "") if c in COLORS}
+    return {c for card in cards for pip in pips(card.get("cost")) for c in pip}
 
 
 def useful_colors(card: dict, player: dict) -> set[str]:

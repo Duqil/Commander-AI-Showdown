@@ -100,6 +100,12 @@ DEFAULT_WEIGHTS = {"simple_prior": 2.0, "attack_zero_power": -3.0, "forge_sugges
                    # 2026-12-12): starts disliked, but cast triggers on my board
                    # (Wizards that burn, prowess) can still make it worth it.
                    "spell_hits_nothing": -2.0, "cast_triggers_mine": 1.0,
+                   # Adam's replay notes, 2026-12-16 (all learnable): an ability the
+                   # look-ahead says changes nothing, a target that already has what
+                   # the effect gives (suspected, the keyword), and cards with a land
+                   # on the back face (count them as lands when I'm short).
+                   "ability_no_impact": -1.5, "target_already_has": -2.0,
+                   "keep_good_lands_with_back": 1.5, "pick_land_back_when_short": 1.5,
                    # Sacrifice as a cost (sacrifice.py, Adam 2026-12-13): a play that
                    # costs a creature starts a little disliked, a lot if only my
                    # commander could pay, less for a token or a creature about to die.
