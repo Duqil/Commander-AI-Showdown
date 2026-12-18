@@ -74,6 +74,16 @@ class Bot:
         """
         return None
 
+    def choose_scry(self, decision: Decision) -> list[int] | None:
+        """Scry: which of the looked-at cards stay on top? Return their
+        "index"es in the order to draw them (the rest go to the bottom), or
+        None for Forge's pick.
+
+        decision["candidates"]: the cards, top card first, each with an "index".
+        decision["suggested"]: the indexes Forge's AI would keep on top.
+        """
+        return None
+
     def choose_sacrifice(self, decision: Decision) -> int | None:
         """A play you chose costs a sacrifice ("Sacrifice a creature: ..."):
         which one goes? Return a candidate "index", or None for Forge's pick.
