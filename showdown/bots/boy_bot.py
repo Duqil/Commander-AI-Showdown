@@ -97,6 +97,7 @@ class BoyBot(Bot):
         self.steps: list[Step] = []          # every choice made this game
         self.reasons: list[dict] = []        # why, for the viewer's Reasons tab (explain.py); taken by pop_reasons()
         self.last_state: dict | None = None  # the table as we last saw it
+        self.search_picks: dict = {}         # earlier picks of the search going on now (choose_card)
         self.result: dict | None = None      # filled in by game_over()
         self.deck_file: str | None = None    # my deck file, set by the game runner (deck profile)
         self.deck: str | None = None         # our commander's name, as first seen (for the critic)
@@ -414,9 +415,31 @@ class BoyBot(Bot):
         self._observe(decision["state"])
         if not decision["candidates"]:
             return None
-        picked = self._pick("pick_card", features.pick_options(decision),
+        picked = self._pick("pick_card", features.pick_options(decision, self._picked_before(decision)),
                             [c.get("name", "?") for c in decision["candidates"]])
-        return decision["candidates"][picked]["index"]
+        card = decision["candidates"][picked]
+        key = self._search_key(decision)
+        if self.search_picks.get("key") != key:
+            self.search_picks = {"key": key, "cards": []}
+        self.search_picks["cards"].append(card)
+        return card["index"]
+
+    @staticmethod
+    def _search_key(decision: Decision) -> tuple:
+        """One search = the same card searching, in the same turn and phase."""
+        state = decision["state"]
+        return ((decision.get("source") or {}).get("id"), state.get("turn"), state.get("phase"))
+
+    def _picked_before(self, decision: Decision) -> list[dict]:
+        """Cards picked earlier by this same search that are still on their
+        way (not yet on my battlefield or in my hand, and not offered again):
+        Cultivate's first land while I pick the second one."""
+        if self.search_picks.get("key") != self._search_key(decision):
+            return []
+        me = threat.me(decision["state"])
+        here = {c.get("id") for c in me.get("battlefield", []) + me.get("hand", [])}
+        here |= {c.get("id") for c in decision["candidates"]}
+        return [c for c in self.search_picks["cards"] if c.get("id") not in here]
 
     def declare_attackers(self, decision: Decision) -> dict[str, int]:
         self._observe(decision["state"])
@@ -570,6 +593,7 @@ class BoyBot(Bot):
                        "discarded": sum(e[3] for e in self.turn_effects.values())}
         self.steps = []
         self.deck = None
+        self.search_picks = {}
         self.accepted = {}
         self.offer_steps = []
         self.offered = {}

@@ -407,8 +407,16 @@ public class PythonPlayerController extends PlayerControllerAi {
         List<SpellAbility> offered = new ArrayList<>();
         List<Boolean> forgeOk = new ArrayList<>();
         List<Integer> whatIf = new ArrayList<>();
+        // In my own main phase we look ahead only for activated abilities, to
+        // see whether one would change anything at all (Nesting Grounds with
+        // no counters around: Adam's replay notes, 2026-12-16). Python gets
+        // that as "ability_what_if", apart from "what_if": a side effect such
+        // as a Treasure from a crime trigger still counts as a change.
+        boolean abilityCheck = WHAT_IF_ON && this.lookAhead && !lookAhead;
+        List<Boolean> isAbilityCheck = new ArrayList<>();
         for (SpellAbility sa : plays) {
-            boolean worth = lookAhead && !sa.isLandAbility() && lookedAhead < MAX_WHAT_IFS
+            boolean ability = abilityCheck && !sa.isSpell() && !sa.isLandAbility();
+            boolean worth = (lookAhead || ability) && !sa.isLandAbility() && lookedAhead < MAX_WHAT_IFS
                     && System.nanoTime() - lookAheadStart < WHAT_IF_BUDGET_NS;
             if (worth && passScore == null) {
                 passScore = WhatIf.passScore(g, getPlayer());
@@ -424,6 +432,7 @@ public class PythonPlayerController extends PlayerControllerAi {
             offered.add(sa);
             forgeOk.add(ok);
             whatIf.add(lastWhatIf);
+            isAbilityCheck.add(ability);
         }
         plays = offered;
         if (plays.isEmpty()) {
@@ -449,7 +458,7 @@ public class PythonPlayerController extends PlayerControllerAi {
             if (whatIf.get(i) != null) {
                 // Look-ahead: board score after this play minus after passing
                 // (Forge's scale: a card in hand ~5, a life point 2, a 5/5 ~225).
-                o.addProperty("what_if", whatIf.get(i));
+                o.addProperty(isAbilityCheck.get(i) ? "ability_what_if" : "what_if", whatIf.get(i));
             }
             // Everything the play does, step by step (for "role" labels in Python):
             // Lightning Bolt = [DealDamage], a Charm = the modes Forge's AI picked.
@@ -1160,7 +1169,10 @@ public class PythonPlayerController extends PlayerControllerAi {
         }
         extra.add("sub_apis", subApis);
         JsonObject params = new JsonObject();
-        for (String key : new String[] {"NumAtt", "NumDef", "Origin", "Destination", "CounterType", "ValidTgts"}) {
+        // Attributes ("Suspected") and KW ("Flying") say what the effect gives,
+        // so Python can see a target that already has it (redundant.py).
+        for (String key : new String[] {"NumAtt", "NumDef", "Origin", "Destination", "CounterType", "ValidTgts",
+                "Attributes", "KW"}) {
             if (a.hasParam(key)) {
                 params.addProperty(key, a.getParam(key)); // e.g. NumAtt "-2" = a shrink; ValidTgts "Creature.YouCtrl" = your own
             }

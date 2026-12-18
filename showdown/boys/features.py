@@ -25,8 +25,8 @@ import re
 from typing import Any
 
 from showdown.bots.simple_bot import SimpleBot, full_hand_bounce
-from showdown.boys import (bounce, cards, cast_value, colors, combat, commander, facts, mana, milling, removal, sacrifice,
-                           sides, threat, timing)
+from showdown.boys import (bounce, cards, cast_value, colors, combat, commander, facts, mana, milling, redundant,
+                           removal, sacrifice, sides, threat, timing)
 from showdown.deals import DEAL_TYPES, GIFT_TEXT, HURT_DAMAGE, PAY_LENGTHS, biggest_threat_card, can_hit, card_of, gift_cards, recurring_gift_cards, removal_cards, removes
 
 Features = dict[str, float]
@@ -48,6 +48,8 @@ def _flag(condition: bool) -> float:
 def mulligan_options(decision: Decision) -> list[Features]:
     hand = threat.me(decision["state"]).get("hand", [])
     lands = sum(1 for c in hand if "Land" in c.get("type", ""))
+    # Spells with a land on the back face can be played as lands too.
+    back_lands = sum(1 for c in hand if colors.land_on_back(c))
     to_bottom = decision.get("cards_to_bottom_if_kept", 0)
     simple_keeps = _simple.keep_hand(decision)
     # Commander's first mulligan is free; every one after that costs a card.
@@ -61,6 +63,9 @@ def mulligan_options(decision: Decision) -> list[Features]:
         "keep_cards_to_bottom": to_bottom / 3,          # keeping a small hand vs digging deeper
         "simple_prior": _flag(simple_keeps),
     }
+    if back_lands and not 2 <= lands <= 5 and 2 <= lands + back_lands <= 5:
+        # Too few lands, unless I count the spells that can be lands.
+        keep["keep_good_lands_with_back"] = 1.0
     mulligan = {
         "mulligan": 1.0,
         # Cards we'd have to put back if we mulligan again and then keep. Starts
@@ -223,6 +228,7 @@ def play_options(decision: Decision) -> list[Features]:
             # Look-ahead (bridge WhatIf.java): how much better the board is
             # after this play than after passing, by Forge's simulator.
             **what_if_features(option),
+            **ability_impact_features(option),
             "simple_prior": _flag(simple_pick == option["index"]),
             # My commander: what it's good for, crossed with the situation (commander.py).
             **(commander.cast_features(card, state) if is_spell and card.get("commander") else {}),
@@ -314,6 +320,34 @@ def what_if_features(option: dict) -> Features:
         "what_if_gain": max(0.0, gain),
         "what_if_loss": max(0.0, -gain),
     }
+
+
+# Smaller than this (Forge's scale, see WHAT_IF_SCALE) counts as "no change":
+# a card in hand is about 5, so a drawn card or a Treasure is a change.
+NO_IMPACT = 3
+
+
+def ability_impact_features(option: dict) -> Features:
+    """An activated ability that wouldn't change the board at all.
+
+    In my main phase the bridge looks ahead for abilities only
+    ("ability_what_if": board after using it minus board after passing).
+    Nesting Grounds with no counters anywhere, or any ability whose targets
+    make it do nothing, scores about 0 there (Adam's replay notes,
+    2026-12-16). Side effects count: a crime trigger that makes a Treasure
+    is a change. ability_no_impact starts disliked (brain.py) and stays
+    learnable: Forge's simulator can't see everything (a scry, for one, or
+    unblockable before combat).
+    """
+    if "ability_what_if" not in option:
+        return {}
+    card = option.get("card", {})
+    if option.get("zone", "Battlefield") != "Battlefield" or "Planeswalker" in card.get("type", ""):
+        # Cycling and the like (from my hand) trade a card for an unseen one,
+        # and a loyalty ability is almost always worth it: the simulator
+        # can't judge either, so they get no flag.
+        return {}
+    return {"ability_no_impact": _flag(abs(option["ability_what_if"]) < NO_IMPACT)}
 
 
 def my_lead(state: dict) -> float | None:
@@ -754,10 +788,17 @@ def keyword_cost_options(decision: Decision) -> list[Features]:
     return [no, yes]
 
 
-def pick_options(decision: Decision) -> list[Features]:
+def pick_options(decision: Decision, picked_before: list[dict] | None = None) -> list[Features]:
     """Which card to pick for myself: a land from a library search (any fetch
-    land) or a card from "look at the top N" (Drawn from Dreams, Impulse...)."""
+    land) or a card from "look at the top N" (Drawn from Dreams, Impulse...).
+
+    picked_before: cards I already picked earlier in this same search and that
+    haven't arrived yet (Cultivate's first land, while I pick the second). They
+    count as mine for colors, so the second pick can go for another color.
+    """
     me = threat.me(decision["state"])
+    if picked_before:
+        me = dict(me, battlefield=list(me.get("battlefield", [])) + list(picked_before))
     missing = colors.missing(me)
     have = colors.available(me)
     # Colors I can make now or with the lands already in my hand.
@@ -785,6 +826,10 @@ def pick_options(decision: Decision) -> list[Features]:
         else:
             f["pick_castable"] = _flag(colors.castable_by(cand, reachable))  # I have its colors
             f["pick_cmc"] = cand.get("cmc", 0) / 7
+            if colors.land_on_back(cand):
+                # A spell that can also be my land drop (land on the back face).
+                f["pick_land_back"] = 1.0
+                f["pick_land_back_when_short"] = short_on_lands
         f.update(cards.features("pick", cand))  # card memory (cards.py)
         result.append(f)
     return result
@@ -862,6 +907,9 @@ def target_options(decision: Decision) -> list[Features]:
             **target_combat_features(cand, harmful, fight),
             **cards.target_features(cand, harmful, decision),  # card memory (cards.py)
         }
+        if redundant.already_has(decision, cand):
+            # It already has what this gives (suspected, the keyword, tapped...): wasted.
+            f["target_already_has"] = 1.0
         if is_player and mill:
             # Milling isn't plain harm: on myself it can be fuel (milling.py).
             for k in ("hurt_mine", "hurt_opponent", "help_mine", "help_opponent"):
