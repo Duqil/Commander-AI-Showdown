@@ -27,7 +27,7 @@ import random
 
 from showdown.bots.base import Bot, Decision
 from showdown.bots.simple_bot import own_graveyard_pick
-from showdown.boys import modes, critic, explain, features, profile, sacrifice, threat
+from showdown.boys import modes, critic, explain, features, profile, sacrifice, scry, threat
 from showdown.boys.brain import Step
 from showdown.boys.reward import (BROKE_A_DEAL, DAMAGE_TAKEN, GOOD_ANSWER, GOOD_ANSWER_MIN, OFFER_DECLINED, OFFER_MADE, PARTNER_BROKE_MY_DEAL,
                                   attack_bonus, creature_value, damage_weight, game_reward,
@@ -44,6 +44,7 @@ FORGE_HINT = "forge_suggested"  # Forge's AI's pick, as an input (hidden now and
 NO_FORGE_HINT = os.environ.get("SHOWDOWN_NO_FORGE_HINT") == "1"
 MULTI_TARGET = "multi_target"  # forge_hint_dropout key for "pick several targets" (handover step 2)
 SACRIFICE = "sacrifice"  # forge_hint_dropout key for "which creature to sacrifice" (handover step 4, costs)
+SCRY = "scry"  # forge_hint_dropout key for "keep on top or bottom" (handover step 5, scry first)
 
 
 LOOP_GUARD = 40  # the same ability more often than this in one turn: pass (choose_play)
@@ -410,6 +411,23 @@ class BoyBot(Bot):
             return None
         picked = self._pick("sacrifice", sacrifice.pick_options(decision), [c.get("name", "?") for c in cands])
         return cands[picked]["index"]
+
+    def choose_scry(self, decision: Decision) -> list[int] | None:
+        """Which looked-at cards stay on top (Forge handover step 5, scry
+        first: Adam, 2026-12-18). One keep-or-bottom choice per card, with
+        Forge's pick as a hint (boys/scry.py). Only a Boy whose brain has a
+        "scry" share in forge_hint_dropout decides; the old Boys (our
+        yardsticks) keep Forge's pick. Kept cards stay in the order they were."""
+        self._observe(decision["state"])
+        cands = decision.get("candidates") or []
+        if not cands or SCRY not in self.brain.forge_hint_dropout:
+            return None
+        keep = []
+        for card in cands:
+            name = card.get("name", "?")
+            if self._pick(SCRY, scry.scry_options(card, decision), [f"{name} on top", f"{name} to the bottom"]) == 0:
+                keep.append(card["index"])
+        return keep
 
     def choose_card(self, decision: Decision) -> int | None:
         self._observe(decision["state"])

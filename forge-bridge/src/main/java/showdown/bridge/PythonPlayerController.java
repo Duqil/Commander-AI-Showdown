@@ -54,6 +54,7 @@ import java.util.Map;
  *   4. pick_card      - cards you pick for yourself: lands from a library search
  *                       (any fetch land), or "look at the top N" (Drawn from Dreams)
  *
+ *      scry           - which looked-at cards stay on top (Forge's pick as a hint)
  *      confirm_trigger - use an optional ("you may") triggered ability or not.
  *                       Python may answer null to let Forge's AI decide.
  *      choose_targets (trigger: true) - who or what a triggered ability aims at,
@@ -1524,7 +1525,8 @@ public class PythonPlayerController extends PlayerControllerAi {
     }
 
     // ------------------------------------------------------------------
-    // 2a. Scry and surveil: Forge's AI decides, we write down what it did
+    // 2a. Scry: Python decides (Forge's pick is the hint). Surveil: Forge's
+    //     AI decides. We write down what happened either way.
     // ------------------------------------------------------------------
 
     /**
@@ -1536,8 +1538,55 @@ public class PythonPlayerController extends PlayerControllerAi {
     @Override
     public org.apache.commons.lang3.tuple.ImmutablePair<CardCollection, CardCollection> arrangeForScry(CardCollection topN) {
         org.apache.commons.lang3.tuple.ImmutablePair<CardCollection, CardCollection> result = super.arrangeForScry(topN);
+        result = askScry(topN, result);
         logDetail("scry", result.getLeft(), result.getRight(), "the bottom");
         return result;
+    }
+
+    /**
+     * Forge handover step 5, scry first (Adam, 2026-12-18): Python says for
+     * each card whether it stays on top. Forge's AI only looks at a card's
+     * front face, so it bottomed a spell with a land on the back while its
+     * player was stuck on two lands. Python answers a list of the indexes to
+     * keep on top, in order (first = drawn first), or null for Forge's pick.
+     */
+    private org.apache.commons.lang3.tuple.ImmutablePair<CardCollection, CardCollection> askScry(
+            CardCollection topN, org.apache.commons.lang3.tuple.ImmutablePair<CardCollection, CardCollection> forge) {
+        List<Card> list = new ArrayList<>(topN);
+        if (list.isEmpty()) {
+            return forge;
+        }
+        JsonObject extra = new JsonObject();
+        JsonArray arr = new JsonArray();
+        JsonArray suggested = new JsonArray();
+        for (int i = 0; i < list.size(); i++) {
+            JsonObject c = StateSnapshot.card(list.get(i));
+            c.addProperty("index", i);
+            arr.add(c);
+            if (forge.getLeft() != null && forge.getLeft().contains(list.get(i))) {
+                suggested.add(i); // Forge's AI keeps this one on top
+            }
+        }
+        extra.add("candidates", arr);
+        extra.add("suggested", suggested);
+        JsonElement choice = ask("scry", extra).get("choice");
+        if (isNull(choice) || !choice.isJsonArray()) {
+            return forge;
+        }
+        CardCollection top = new CardCollection();
+        for (JsonElement idx : choice.getAsJsonArray()) {
+            int i = idx.getAsInt();
+            if (i >= 0 && i < list.size() && !top.contains(list.get(i))) {
+                top.add(list.get(i));
+            }
+        }
+        CardCollection bottom = new CardCollection();
+        for (Card c : list) {
+            if (!top.contains(c)) {
+                bottom.add(c);
+            }
+        }
+        return org.apache.commons.lang3.tuple.ImmutablePair.of(top, bottom);
     }
 
     @Override

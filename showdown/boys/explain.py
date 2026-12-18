@@ -109,6 +109,17 @@ LABELS = {
     "discount_waits_for_enabler": "would be cheaper after another card",
     "spell_hits_nothing": "the spell has nothing to hit right now",
     "ability_no_impact": "look-ahead: this ability changes nothing",
+    "what_if_card_quality": "look-ahead: draws a card or sets up my draws",
+    "scry_keep": "keep it on top",
+    "scry_bottom": "to the bottom",
+    "scry_land": "a land (either face)",
+    "scry_land_when_short": "a land, and I'm short on lands",
+    "scry_land_none_in_hand": "a land, and none in my hand",
+    "scry_land_flooded": "a land, but I have plenty",
+    "scry_land_new_color": "a land with a color I need",
+    "scry_spell_castable": "a spell I can cast soon",
+    "scry_spell_expensive": "a spell I can't pay for soon",
+    "scry_spell_cmc": "a big spell",
     "target_already_has": "it already has what this gives",
     "keep_good_lands_with_back": "enough lands if I count cards with a land on the back",
     "pick_land_back": "can be played as a land (back face)",
@@ -184,7 +195,8 @@ def explain(brain, kind: str, options: list[dict], picked: int, probs: list[floa
 
 
 KIND_WORDS = {"play": "Plays", "attack": "Attacks", "target": "Targets", "mode": "Chooses mode",
-              "mulligan": "Mulligan", "pick_card": "Picks", "keyword_cost": "Extra cost", "sacrifice": "Sacrifices"}
+              "mulligan": "Mulligan", "pick_card": "Picks", "keyword_cost": "Extra cost", "sacrifice": "Sacrifices",
+              "scry": "Scry"}
 
 
 def strength(v: float) -> str:

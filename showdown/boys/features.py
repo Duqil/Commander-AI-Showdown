@@ -319,7 +319,28 @@ def what_if_features(option: dict) -> Features:
         "what_if_known": 1.0,
         "what_if_gain": max(0.0, gain),
         "what_if_loss": max(0.0, -gain),
+        **card_quality_features(option),
     }
+
+
+# What the look-ahead can't see: Forge scores the board and the hand size,
+# not the order of my library. Adam (2026-12-18): scry and surveil are a
+# small plus (a better next draw), drawing a card a bit more (also more
+# cards in hand). Read from what Forge says the play does ("effects").
+CARD_QUALITY = {"Draw": 1.0, "Scry": 0.5, "Surveil": 0.5, "Dig": 0.5, "Explore": 0.5}
+
+
+def card_quality(option: dict) -> float:
+    """1.0 if the play draws a card, 0.5 if it only sets up my draws
+    (scry, surveil, look at the top cards), 0 otherwise."""
+    return max((CARD_QUALITY.get(e.get("api"), 0.0) for e in option.get("effects", [])), default=0.0)
+
+
+def card_quality_features(option: dict) -> Features:
+    """what_if_card_quality: the look-ahead's view of a draw/scry/surveil
+    (starts liked a little, brain.py). Only where a look-ahead ran."""
+    quality = card_quality(option)
+    return {"what_if_card_quality": quality} if quality else {}
 
 
 # Smaller than this (Forge's scale, see WHAT_IF_SCALE) counts as "no change":
@@ -347,7 +368,9 @@ def ability_impact_features(option: dict) -> Features:
         # and a loyalty ability is almost always worth it: the simulator
         # can't judge either, so they get no flag.
         return {}
-    return {"ability_no_impact": _flag(abs(option["ability_what_if"]) < NO_IMPACT)}
+    # A draw, scry or surveil sets up my next turns: that is an impact too.
+    quality = card_quality_features(option)
+    return {"ability_no_impact": _flag(abs(option["ability_what_if"]) < NO_IMPACT and not quality), **quality}
 
 
 def my_lead(state: dict) -> float | None:
