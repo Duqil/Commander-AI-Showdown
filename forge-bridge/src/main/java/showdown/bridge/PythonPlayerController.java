@@ -186,6 +186,15 @@ public class PythonPlayerController extends PlayerControllerAi {
                 && me.equals(g.getNextPlayerAfter(active));
     }
 
+    /** My own main phase with an empty stack: the only place we check whether an ability does anything. */
+    private static boolean myQuietMain(Game g, Player me) {
+        return g.getStack().isEmpty() && g.getPhaseHandler().isPlayerTurn(me)
+                && g.getPhaseHandler().getPhase().isMain();
+    }
+
+    /** At most this many "does this ability change anything?" checks per priority stop. */
+    private static final int MAX_ABILITY_CHECKS = 3;
+
     /** Look-ahead limits per priority stop: at most this many plays, and stop starting new ones after this long. */
     private static final int MAX_WHAT_IFS = 8;
     private static final long WHAT_IF_BUDGET_NS = 1_500_000_000L;
@@ -413,10 +422,17 @@ public class PythonPlayerController extends PlayerControllerAi {
         // no counters around: Adam's replay notes, 2026-12-16). Python gets
         // that as "ability_what_if", apart from "what_if": a side effect such
         // as a Treasure from a crime trigger still counts as a change.
-        boolean abilityCheck = WHAT_IF_ON && this.lookAhead && !lookAhead;
+        // Only there: checking every ability at every quiet priority stop (an
+        // opponent's upkeep, my draw step...) made games about 4x slower (c49).
+        boolean abilityCheck = WHAT_IF_ON && this.lookAhead && !lookAhead && myQuietMain(g, getPlayer());
+        int abilityChecks = 0;
         List<Boolean> isAbilityCheck = new ArrayList<>();
         for (SpellAbility sa : plays) {
-            boolean ability = abilityCheck && !sa.isSpell() && !sa.isLandAbility();
+            boolean ability = abilityCheck && !sa.isSpell() && !sa.isLandAbility()
+                    && abilityChecks < MAX_ABILITY_CHECKS;
+            if (ability) {
+                abilityChecks++;
+            }
             boolean worth = (lookAhead || ability) && !sa.isLandAbility() && lookedAhead < MAX_WHAT_IFS
                     && System.nanoTime() - lookAheadStart < WHAT_IF_BUDGET_NS;
             if (worth && passScore == null) {
