@@ -179,6 +179,28 @@ class DeckPrintingsTest(unittest.TestCase):
         printings = load_deck_printings(SOURCE_DECKS)
         self.assertEqual(printings["Zangief, the Red Cyclone"], ("sld", "435"))
 
+    def test_forge_name_finds_the_printing(self):
+        # Forge calls Zethi's commander (SLX 17, "Zethi, Arcane Blademaster" on
+        # Scryfall) "Chun-Li, Countless Kicks", a name Scryfall doesn't know.
+        from showdown.viewer.card_images import SOURCE_DECKS, load_deck_printings
+        printings = load_deck_printings(SOURCE_DECKS)
+        self.assertEqual(printings["Chun-Li, Countless Kicks"], ("slx", "17"))
+
+    def test_every_forge_card_has_a_printing(self):
+        from showdown.viewer.card_images import SOURCE_DECKS, load_deck_printings
+        printings = load_deck_printings(SOURCE_DECKS)
+        for deck in sorted((SOURCE_DECKS.parent / "forge").glob("*.dck")):
+            for line in deck.read_text(encoding="utf-8").splitlines():
+                if line[:1].isdigit():
+                    self.assertIn(line.split(" ", 1)[1].strip(), printings, deck.name)
+
+    def test_deck_card_once_missing_gets_another_try(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            (Path(tmp) / "missing.json").write_text(json.dumps(["Chun-Li, Countless Kicks", "Nonsense"]))
+            images = CardImages(Path(tmp))
+            self.assertNotIn("Chun-Li, Countless Kicks", images._missing)
+            self.assertIn("Nonsense", images._missing)
+
 
 class TokenScoreTest(unittest.TestCase):
     def test_rules_text_picks_the_right_knight(self):

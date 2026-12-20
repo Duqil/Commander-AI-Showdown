@@ -55,6 +55,8 @@ class CardImages:
         if missing_file.exists():
             self._missing = set(json.loads(missing_file.read_text(encoding="utf-8")))
         self._printings = load_deck_printings(SOURCE_DECKS)
+        # A deck card once saved as "no picture" (before we knew its printing) gets another try.
+        self._missing -= set(self._printings)
 
     def get(self, name: str, token: bool = False, details: dict | None = None) -> bytes | None:
         """The JPEG for this card, or None if Scryfall has no picture for it.
@@ -211,4 +213,29 @@ def load_deck_printings(folder: Path) -> dict[str, tuple[str, str]]:
             printings.setdefault(line.name, (line.set_code, line.number))
             if " // " in name:  # double-faced: Forge names the card after the face showing
                 printings.setdefault(name.split(" // ")[0], (line.set_code, line.number))
+    # Forge can call a card something else again: Scryfall's "Zethi, Arcane
+    # Blademaster" is "Chun-Li, Countless Kicks" in Forge (its Universes
+    # Beyond name, which Scryfall doesn't know). The converted Forge deck has
+    # the same lines in the same order, so line N there is the Forge name of
+    # line N here. Done last, so a name that is printed on a deck list keeps
+    # that printing (Zangief keeps the Zangief art).
+    for deck in sorted(folder.glob("*.txt")):
+        for name, printing in forge_names(deck).items():
+            printings.setdefault(name, printing)
     return printings
+
+
+def forge_names(source_deck: Path) -> dict[str, tuple[str, str]]:
+    """{Forge's card name: (set code, collector number)} for one deck list,
+    read from its converted Forge deck (decks/forge/<same name>.dck)."""
+    forge_deck = source_deck.parent.parent / "forge" / (source_deck.stem + ".dck")
+    if not forge_deck.exists():
+        return {}
+    lines = [parse_line(t) for t in source_deck.read_text(encoding="utf-8").splitlines()]
+    lines = [line for line in lines if line is not None]
+    # Forge deck lines look like "1 Chun-Li, Countless Kicks" ([sections] skipped).
+    names = [t.split(" ", 1)[1].strip() for t in forge_deck.read_text(encoding="utf-8").splitlines()
+             if t[:1].isdigit() and " " in t]
+    if len(names) != len(lines):
+        return {}  # not converted line by line: don't guess
+    return {name: (line.set_code, line.number) for name, line in zip(names, lines)}
