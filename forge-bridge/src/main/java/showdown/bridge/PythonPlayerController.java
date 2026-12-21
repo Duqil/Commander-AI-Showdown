@@ -192,8 +192,8 @@ public class PythonPlayerController extends PlayerControllerAi {
                 && g.getPhaseHandler().getPhase().isMain();
     }
 
-    /** At most this many "does this ability change anything?" checks per priority stop. */
-    private static final int MAX_ABILITY_CHECKS = 3;
+    /** Which ability gets the "does this ability change anything?" check next (one per priority stop, in turn). */
+    private int abilityTurn;
 
     /** Look-ahead limits per priority stop: at most this many plays, and stop starting new ones after this long. */
     private static final int MAX_WHAT_IFS = 8;
@@ -425,14 +425,25 @@ public class PythonPlayerController extends PlayerControllerAi {
         // Only there: checking every ability at every quiet priority stop (an
         // opponent's upkeep, my draw step...) made games about 4x slower (c49).
         boolean abilityCheck = WHAT_IF_ON && this.lookAhead && !lookAhead && myQuietMain(g, getPlayer());
-        int abilityChecks = 0;
         List<Boolean> isAbilityCheck = new ArrayList<>();
-        for (SpellAbility sa : plays) {
-            boolean ability = abilityCheck && !sa.isSpell() && !sa.isLandAbility()
-                    && abilityChecks < MAX_ABILITY_CHECKS;
-            if (ability) {
-                abilityChecks++;
+        // One ability per stop, taking turns: each copy of the game is slow, and
+        // Prime gets priority many times per main phase, so testing every ability
+        // every time cost ~45% of training time (c49). The others stay normal
+        // options at this stop, just without the "does it do anything?" input.
+        SpellAbility abilityToCheck = null;
+        if (abilityCheck) {
+            List<SpellAbility> abilities = new ArrayList<>();
+            for (SpellAbility sa : plays) {
+                if (!sa.isSpell() && !sa.isLandAbility()) {
+                    abilities.add(sa);
+                }
             }
+            if (!abilities.isEmpty()) {
+                abilityToCheck = abilities.get(abilityTurn++ % abilities.size());
+            }
+        }
+        for (SpellAbility sa : plays) {
+            boolean ability = sa == abilityToCheck;
             boolean worth = (lookAhead || ability) && !sa.isLandAbility() && lookedAhead < MAX_WHAT_IFS
                     && System.nanoTime() - lookAheadStart < WHAT_IF_BUDGET_NS;
             if (worth && passScore == null) {
