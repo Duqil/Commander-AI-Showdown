@@ -18,6 +18,7 @@ import forge.game.ability.AbilityUtils;
 import forge.game.ability.ApiType;
 import forge.game.card.Card;
 import forge.game.card.CardCollection;
+import forge.game.card.CardCollectionView;
 import forge.game.combat.Combat;
 import forge.game.combat.CombatUtil;
 import forge.game.player.DelayedReveal;
@@ -55,6 +56,7 @@ import java.util.Map;
  *                       (any fetch land), or "look at the top N" (Drawn from Dreams)
  *
  *      scry           - which looked-at cards stay on top (Forge's pick as a hint)
+ *      choose_discard - which cards from my own hand I discard (Forge's pick as a hint)
  *      confirm_trigger - use an optional ("you may") triggered ability or not.
  *                       Python may answer null to let Forge's AI decide.
  *      choose_targets (trigger: true) - who or what a triggered ability aims at,
@@ -1614,6 +1616,74 @@ public class PythonPlayerController extends PlayerControllerAi {
             }
         }
         return org.apache.commons.lang3.tuple.ImmutablePair.of(top, bottom);
+    }
+
+    // ------------------------------------------------------------------
+    // 2b. Discards from my own hand: Python decides (Forge's pick is the hint)
+    // ------------------------------------------------------------------
+
+    /**
+     * "Discard a card", a looter, "discard two unless...": when I discard from
+     * my own hand, Python may pick the cards (Forge handover step 4, Adam
+     * 2026-12-21). Python answers a list of indexes, or null for Forge's pick
+     * (the old Boys, and Prime until "discard" is switched on in his brain).
+     * Someone else making me discard, or me choosing from another player's
+     * hand, stays with Forge.
+     */
+    @Override
+    public CardCollection chooseCardsToDiscardFrom(Player p, SpellAbility sa, CardCollection validCards, int min,
+            int max, CardCollectionView visibleToChooser) {
+        CardCollection forgePick = super.chooseCardsToDiscardFrom(p, sa, validCards, min, max, visibleToChooser);
+        if (p != getPlayer()) {
+            return forgePick;
+        }
+        return askDiscard(validCards, forgePick, min, max, sa);
+    }
+
+    /** The hand-size limit at the end of my turn: same question, Forge's pick as the hint. */
+    @Override
+    public CardCollectionView chooseCardsToDiscardToMaximumHandSize(int numDiscard) {
+        CardCollectionView forgePick = super.chooseCardsToDiscardToMaximumHandSize(numDiscard);
+        CardCollection hand = new CardCollection(getPlayer().getCardsIn(forge.game.zone.ZoneType.Hand));
+        return askDiscard(hand, new CardCollection(forgePick), numDiscard, numDiscard, null);
+    }
+
+    /** Ask Python which cards to discard; Forge's pick if it answers null or a wrong count. */
+    private CardCollection askDiscard(CardCollection cands, CardCollection forgePick, int min, int max, SpellAbility sa) {
+        List<Card> list = new ArrayList<>(cands);
+        if (list.isEmpty() || forgePick == null) {
+            return forgePick;
+        }
+        JsonObject extra = new JsonObject();
+        JsonArray arr = new JsonArray();
+        JsonArray suggested = new JsonArray();
+        for (int i = 0; i < list.size(); i++) {
+            JsonObject c = StateSnapshot.card(list.get(i));
+            c.addProperty("index", i);
+            arr.add(c);
+            if (forgePick.contains(list.get(i))) {
+                suggested.add(i); // Forge's AI would discard this one
+            }
+        }
+        extra.add("candidates", arr);
+        extra.add("suggested", suggested);
+        extra.addProperty("min", min);
+        extra.addProperty("max", max);
+        if (sa != null && sa.getHostCard() != null) {
+            extra.add("spell", StateSnapshot.card(sa.getHostCard()));
+        }
+        JsonElement choice = ask("choose_discard", extra).get("choice");
+        if (isNull(choice) || !choice.isJsonArray()) {
+            return forgePick;
+        }
+        CardCollection out = new CardCollection();
+        for (JsonElement idx : choice.getAsJsonArray()) {
+            int i = idx.getAsInt();
+            if (i >= 0 && i < list.size() && !out.contains(list.get(i))) {
+                out.add(list.get(i));
+            }
+        }
+        return out.size() >= min && out.size() <= max ? out : forgePick;
     }
 
     @Override

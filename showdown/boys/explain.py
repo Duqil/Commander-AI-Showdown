@@ -110,6 +110,15 @@ LABELS = {
     "spell_hits_nothing": "the spell has nothing to hit right now",
     "ability_no_impact": "look-ahead: this ability changes nothing",
     "what_if_card_quality": "look-ahead: draws a card or sets up my draws",
+    "discard": "discard it",
+    "discard_land": "a land (either face)",
+    "discard_land_when_short": "a land, and I'm short on lands",
+    "discard_land_flooded": "a land, but I have plenty",
+    "discard_land_new_color": "a land with a color I need",
+    "discard_spell_castable": "a spell I can cast soon",
+    "discard_spell_expensive": "a spell I can't pay for soon",
+    "discard_spell_cmc": "a big spell",
+    "discard_commander": "my commander",
     "scry_keep": "keep it on top",
     "scry_bottom": "to the bottom",
     "scry_land": "a land (either face)",
@@ -196,7 +205,7 @@ def explain(brain, kind: str, options: list[dict], picked: int, probs: list[floa
 
 KIND_WORDS = {"play": "Plays", "attack": "Attacks", "target": "Targets", "mode": "Chooses mode",
               "mulligan": "Mulligan", "pick_card": "Picks", "keyword_cost": "Extra cost", "sacrifice": "Sacrifices",
-              "scry": "Scry"}
+              "scry": "Scry", "discard": "Discard"}
 
 
 def strength(v: float) -> str:

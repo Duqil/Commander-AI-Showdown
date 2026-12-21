@@ -27,7 +27,7 @@ import random
 
 from showdown.bots.base import Bot, Decision
 from showdown.bots.simple_bot import own_graveyard_pick
-from showdown.boys import modes, critic, explain, features, profile, sacrifice, scry, threat
+from showdown.boys import modes, critic, discard, explain, features, profile, sacrifice, scry, threat
 from showdown.boys.brain import Step
 from showdown.boys.reward import (BROKE_A_DEAL, DAMAGE_TAKEN, GOOD_ANSWER, GOOD_ANSWER_MIN, OFFER_DECLINED, OFFER_MADE, PARTNER_BROKE_MY_DEAL,
                                   attack_bonus, creature_value, damage_weight, game_reward,
@@ -45,6 +45,7 @@ NO_FORGE_HINT = os.environ.get("SHOWDOWN_NO_FORGE_HINT") == "1"
 MULTI_TARGET = "multi_target"  # forge_hint_dropout key for "pick several targets" (handover step 2)
 SACRIFICE = "sacrifice"  # forge_hint_dropout key for "which creature to sacrifice" (handover step 4, costs)
 SCRY = "scry"  # forge_hint_dropout key for "keep on top or bottom" (handover step 5, scry first)
+DISCARD = "discard"  # forge_hint_dropout key for "which card from my hand to discard" (handover step 4)
 
 
 LOOP_GUARD = 40  # the same ability more often than this in one turn: pass (choose_play)
@@ -428,6 +429,25 @@ class BoyBot(Bot):
             if self._pick(SCRY, scry.scry_options(card, decision), [f"{name} on top", f"{name} to the bottom"]) == 0:
                 keep.append(card["index"])
         return keep
+
+    def choose_discard(self, decision: Decision) -> list[int] | None:
+        """Which cards from my hand I discard (Forge handover step 4,
+        discards: Adam, 2026-12-21). As many as Forge's AI would discard,
+        one at a time, with Forge's pick as a hint (boys/discard.py). Only a
+        Boy whose brain has a "discard" share in forge_hint_dropout decides;
+        without it (the old Boys, and Prime until it's switched on) Forge
+        keeps deciding."""
+        self._observe(decision["state"])
+        cands = list(decision.get("candidates") or [])
+        if not cands or DISCARD not in self.brain.forge_hint_dropout:
+            return None
+        count = max(decision.get("min", 0), min(len(decision.get("suggested") or []), decision.get("max", len(cands))))
+        chosen: list[int] = []
+        while cands and len(chosen) < count:
+            picked = self._pick(DISCARD, discard.discard_options(cands, decision),
+                                [f"discard {c.get('name', '?')}" for c in cands])
+            chosen.append(cands.pop(picked)["index"])
+        return chosen
 
     def choose_card(self, decision: Decision) -> int | None:
         self._observe(decision["state"])

@@ -84,6 +84,16 @@ class Bot:
         """
         return None
 
+    def choose_discard(self, decision: Decision) -> list[int] | None:
+        """Discard from your own hand ("discard a card", a looter, the hand-size
+        limit): which cards go? Return their "index"es, or None for Forge's pick.
+
+        decision["candidates"]: the cards you may discard, each with an "index".
+        decision["suggested"]: the indexes Forge's AI would discard.
+        decision["min"], decision["max"]: how many must / may go.
+        """
+        return None
+
     def choose_sacrifice(self, decision: Decision) -> int | None:
         """A play you chose costs a sacrifice ("Sacrifice a creature: ..."):
         which one goes? Return a candidate "index", or None for Forge's pick.
