@@ -128,6 +128,12 @@ LABELS = {
     "may_lose_life": "I lose life",
     "may_mill_me": "it mills my own cards",
     "may_life_swap_gain": "swapping life helps me",
+    "order_next": "resolve it next",
+    "order_makes_things": "it makes things",
+    "order_counts_things": "it counts things (better after the makers)",
+    "order_pumps_all": "it pumps all my creatures (better after the makers)",
+    "order_draws": "it draws cards",
+    "order_removal": "it removes something",
     "scry_keep": "keep it on top",
     "scry_bottom": "to the bottom",
     "scry_land": "a land (either face)",
@@ -214,7 +220,7 @@ def explain(brain, kind: str, options: list[dict], picked: int, probs: list[floa
 
 KIND_WORDS = {"play": "Plays", "attack": "Attacks", "target": "Targets", "mode": "Chooses mode",
               "mulligan": "Mulligan", "pick_card": "Picks", "keyword_cost": "Extra cost", "sacrifice": "Sacrifices",
-              "scry": "Scry", "discard": "Discard", "may": "May"}
+              "scry": "Scry", "discard": "Discard", "may": "May", "order": "Trigger order"}
 
 
 def strength(v: float) -> str:

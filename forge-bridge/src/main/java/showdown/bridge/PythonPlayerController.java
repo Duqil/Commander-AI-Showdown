@@ -58,6 +58,8 @@ import java.util.Map;
  *      scry           - which looked-at cards stay on top (Forge's pick as a hint)
  *      choose_discard - which cards from my own hand I discard (Forge's pick as a hint)
  *      confirm_trigger - use an optional ("you may") triggered ability or not.
+ *      order_triggers - in which order my triggers that fire together go on
+ *                       the stack (Forge's order as a hint; null keeps it).
  *                       Python may answer null to let Forge's AI decide.
  *      choose_targets (trigger: true) - who or what a triggered ability aims at,
  *                       when it aims at players or permanents ("target opponent
@@ -1330,6 +1332,46 @@ public class PythonPlayerController extends PlayerControllerAi {
             optionalTriggersThisTurn.merge(loopKey, 1, Integer::sum);
         }
         return yes;
+    }
+
+    /**
+     * Several of my abilities trigger at once: which goes on the stack first?
+     * (Forge handover step 5, trigger order: Adam, 2026-12-21.) Forge's AI
+     * orders them first; Python gets that order as a hint and may answer a
+     * new order, or null to keep Forge's.
+     */
+    @Override
+    public List<SpellAbility> orderSimultaneousSa(List<SpellAbility> activePlayerSAs) {
+        List<SpellAbility> forgeOrder = super.orderSimultaneousSa(activePlayerSAs);
+        if (forgeOrder.size() < 2) {
+            return forgeOrder;
+        }
+        JsonObject extra = new JsonObject();
+        JsonArray cands = new JsonArray();
+        for (int i = 0; i < forgeOrder.size(); i++) {
+            SpellAbility sa = forgeOrder.get(i);
+            JsonObject c = StateSnapshot.card(sa.getHostCard());
+            c.addProperty("index", i);
+            c.addProperty("description", sa.getDescription());
+            c.addProperty("trigger", sa.isTrigger());
+            cands.add(c);
+        }
+        extra.add("candidates", cands);  // in Forge's order: index 0 goes on the stack first
+        JsonElement choice = ask("order_triggers", extra).get("choice");
+        if (isNull(choice) || !choice.isJsonArray() || choice.getAsJsonArray().size() != forgeOrder.size()) {
+            return forgeOrder;
+        }
+        List<SpellAbility> order = new ArrayList<>();
+        boolean[] used = new boolean[forgeOrder.size()];
+        for (JsonElement e : choice.getAsJsonArray()) {
+            int i = e.getAsInt();
+            if (i < 0 || i >= forgeOrder.size() || used[i]) {
+                return forgeOrder;
+            }
+            used[i] = true;
+            order.add(forgeOrder.get(i));
+        }
+        return order;
     }
 
     private boolean askConfirmTrigger(WrappedAbility wrapper) {

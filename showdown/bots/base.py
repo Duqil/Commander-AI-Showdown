@@ -91,6 +91,13 @@ class Bot:
         decision["candidates"]: the cards you may discard, each with an "index".
         decision["suggested"]: the indexes Forge's AI would discard.
         decision["min"], decision["max"]: how many must / may go.
+    def order_triggers(self, decision: Decision) -> list[int] | None:
+        """Several of my abilities trigger at once: in which order do they go
+        on the stack? Return every candidate "index", the one to put on the
+        stack first (it resolves LAST) first, or None for Forge's order.
+
+        decision["candidates"]: the source cards in Forge's order, each with
+        an "index" and the ability's "description".
         """
         return None
 
