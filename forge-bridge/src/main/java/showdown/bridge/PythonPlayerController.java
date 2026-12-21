@@ -1334,9 +1334,14 @@ public class PythonPlayerController extends PlayerControllerAi {
         JsonObject extra = new JsonObject();
         extra.add("source", StateSnapshot.card(wrapper.getHostCard()));
         extra.addProperty("description", wrapper.getWrappedAbility().getDescription());
+        // Forge's own answer first: the hint for a Boy who decides himself
+        // ("may" handover, step 5), and the answer when Python says null.
+        // Forge's AI puts back any targets it tried (PlayerControllerAi).
+        boolean forgeYes = super.confirmTrigger(wrapper);
+        extra.addProperty("suggested", forgeYes);
         JsonElement choice = ask("confirm_trigger", extra).get("choice");
         if (isNull(choice)) {
-            return super.confirmTrigger(wrapper);
+            return forgeYes;
         }
         return choice.getAsBoolean();
     }

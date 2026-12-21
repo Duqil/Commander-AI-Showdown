@@ -110,6 +110,13 @@ LABELS = {
     "spell_hits_nothing": "the spell has nothing to hit right now",
     "ability_no_impact": "look-ahead: this ability changes nothing",
     "what_if_card_quality": "look-ahead: draws a card or sets up my draws",
+    "may_yes": "use it",
+    "may_no": "skip it",
+    "may_has_cost": "it costs something",
+    "may_draw": "it draws cards",
+    "may_lose_life": "I lose life",
+    "may_mill_me": "it mills my own cards",
+    "may_life_swap_gain": "swapping life helps me",
     "scry_keep": "keep it on top",
     "scry_bottom": "to the bottom",
     "scry_land": "a land (either face)",
@@ -196,7 +203,7 @@ def explain(brain, kind: str, options: list[dict], picked: int, probs: list[floa
 
 KIND_WORDS = {"play": "Plays", "attack": "Attacks", "target": "Targets", "mode": "Chooses mode",
               "mulligan": "Mulligan", "pick_card": "Picks", "keyword_cost": "Extra cost", "sacrifice": "Sacrifices",
-              "scry": "Scry"}
+              "scry": "Scry", "may": "May"}
 
 
 def strength(v: float) -> str:
