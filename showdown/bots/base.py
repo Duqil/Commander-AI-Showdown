@@ -115,6 +115,16 @@ class Bot:
         """
         return None
 
+    def assign_damage(self, decision: Decision) -> list[int] | None:
+        """My attacker is blocked by several creatures: return the ids of the
+        blockers to kill, in order, or None for Forge's split.
+
+        decision["candidates"]: the blockers, each with "lethal" (damage it
+        takes to kill it) and "forge_damage" (what Forge would give it).
+        decision["damage"], decision["trample"]: the attacker's damage.
+        """
+        return None
+
     def choose_sacrifice(self, decision: Decision) -> int | None:
         """A play you chose costs a sacrifice ("Sacrifice a creature: ..."):
         which one goes? Return a candidate "index", or None for Forge's pick.

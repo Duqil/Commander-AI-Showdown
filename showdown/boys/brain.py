@@ -135,6 +135,10 @@ DEFAULT_WEIGHTS = {"simple_prior": 2.0, "attack_zero_power": -3.0, "forge_sugges
                    "block_attacker_commander": 0.5, "block_saves": 2.0, "block_none_lethal": -4.0,
                    # Double blocks: only when together they kill it (or menace needs two).
                    "block_extra": -1.0, "block_extra_kills": 2.0, "block_extra_menace": 1.5,
+                   # My attacker's damage vs several blockers: kill the most valuable
+                   # and dangerous ones I can afford; stopping early wastes damage.
+                   "dmg_kill": 1.0, "dmg_kill_value": 1.0, "dmg_kill_power": 0.5,
+                   "dmg_kill_commander": 1.5, "dmg_kill_cost": -0.5, "dmg_stop_trample": 1.0,
                    # Sacrifice as a cost (sacrifice.py, Adam 2026-12-13): a play that
                    # costs a creature starts a little disliked, a lot if only my
                    # commander could pay, less for a token or a creature about to die.

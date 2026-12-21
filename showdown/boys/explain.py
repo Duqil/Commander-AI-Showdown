@@ -150,6 +150,13 @@ LABELS = {
     "block_extra_kills": "together they kill it",
     "block_extra_menace": "menace needs two blockers",
     "block_enough": "enough blockers",
+    "dmg_kill": "kill it",
+    "dmg_kill_cost": "costs a lot of my damage",
+    "dmg_kill_value": "a valuable blocker",
+    "dmg_kill_commander": "it's a commander",
+    "dmg_kill_power": "it hits hard",
+    "dmg_stop": "that's all",
+    "dmg_stop_trample": "damage tramples over",
     "scry_keep": "keep it on top",
     "scry_bottom": "to the bottom",
     "scry_land": "a land (either face)",
@@ -236,7 +243,7 @@ def explain(brain, kind: str, options: list[dict], picked: int, probs: list[floa
 
 KIND_WORDS = {"play": "Plays", "attack": "Attacks", "target": "Targets", "mode": "Chooses mode",
               "mulligan": "Mulligan", "pick_card": "Picks", "keyword_cost": "Extra cost", "sacrifice": "Sacrifices",
-              "scry": "Scry", "discard": "Discard", "may": "May", "order": "Trigger order", "block": "Block"}
+              "scry": "Scry", "discard": "Discard", "may": "May", "order": "Trigger order", "block": "Block", "damage": "Combat damage"}
 
 
 def strength(v: float) -> str:

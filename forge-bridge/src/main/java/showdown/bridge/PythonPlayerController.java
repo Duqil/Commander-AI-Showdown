@@ -8,6 +8,7 @@ import forge.LobbyPlayer;
 import forge.ai.AiCache;
 import forge.ai.ComputerUtil;
 import forge.ai.ComputerUtilAbility;
+import forge.ai.ComputerUtilCombat;
 import forge.ai.ComputerUtilCost;
 import forge.ai.ComputerUtilMana;
 import forge.ai.PlayerControllerAi;
@@ -63,6 +64,8 @@ import java.util.Map;
  *                       the stack (Forge's order as a hint; null keeps it).
  *      block          - which of my creatures block which attacker (Forge's
  *                       blocks as a hint; null keeps them).
+ *      assign_damage  - my attacker is blocked by several creatures: which
+ *                       ones get lethal damage first (Forge's split as a hint).
  *      choose_targets (trigger: true) - who or what a triggered ability aims at,
  *                       when it aims at players or permanents ("target opponent
  *                       creates a Treasure": Generous Plunderer; "suspect target
@@ -1685,6 +1688,72 @@ public class PythonPlayerController extends PlayerControllerAi {
                 combat.addBlocker(ab[0], ab[1]);
             }
         }
+    }
+
+    /**
+     * My attacker is blocked by two or more creatures: which of them does its
+     * damage kill? (Blocking handover, Adam 2026-12-21.) Only under today's
+     * rules, where the attacker splits damage freely (overrideOrder). Forge's
+     * split goes to Python as the hint; Python answers the blockers to kill,
+     * in order, or null to keep Forge's split. The rest of the damage goes
+     * to the player with trample, else to the first blocker it couldn't kill.
+     */
+    @Override
+    public Map<Card, Integer> assignCombatDamage(Card attacker, forge.game.card.CardCollectionView blockers,
+            forge.game.card.CardCollectionView remaining, int damageDealt, GameEntity defender, boolean overrideOrder) {
+        Map<Card, Integer> forgeSplit = super.assignCombatDamage(attacker, blockers, remaining, damageDealt, defender, overrideOrder);
+        if (forgeSplit == null || !overrideOrder || defender == null || blockers.size() < 2
+                || attacker.getController() != getPlayer() || !attacker.isAttacking()) {
+            return forgeSplit;
+        }
+        JsonArray cands = new JsonArray();
+        Map<Integer, Card> byId = new HashMap<>();
+        for (Card b : blockers) {
+            JsonObject bj = StateSnapshot.card(b);
+            bj.addProperty("lethal", ComputerUtilCombat.getEnoughDamageToKill(b, damageDealt, attacker, true));
+            Integer f = forgeSplit.get(b);
+            bj.addProperty("forge_damage", f == null ? 0 : f);
+            cands.add(bj);
+            byId.put(b.getId(), b);
+        }
+        JsonObject extra = new JsonObject();
+        extra.add("attacker", StateSnapshot.card(attacker));
+        extra.add("candidates", cands);
+        extra.addProperty("damage", damageDealt);
+        extra.addProperty("trample", attacker.hasKeyword(forge.game.keyword.Keyword.TRAMPLE));
+        JsonElement choice = ask("assign_damage", extra).get("choice");
+        if (isNull(choice) || !choice.isJsonArray()) {
+            return forgeSplit;
+        }
+        Map<Card, Integer> split = new HashMap<>();
+        int left = damageDealt;
+        for (JsonElement e : choice.getAsJsonArray()) {
+            Card b = byId.get(e.getAsInt());
+            if (b == null || split.containsKey(b)) {
+                return forgeSplit;
+            }
+            int need = ComputerUtilCombat.getEnoughDamageToKill(b, damageDealt, attacker, true);
+            if (need > left) {
+                break;
+            }
+            split.put(b, need);
+            left -= need;
+        }
+        if (left > 0) {
+            boolean trample = attacker.hasKeyword(forge.game.keyword.Keyword.TRAMPLE);
+            boolean allDead = split.size() == blockers.size();
+            if (trample && allDead) {
+                split.put(null, left);
+            } else {
+                Card rest = null;
+                for (Card b : blockers) {
+                    if (!split.containsKey(b)) { rest = b; break; }
+                }
+                if (rest == null) rest = blockers.getFirst();
+                split.merge(rest, left, Integer::sum);
+            }
+        }
+        return split;
     }
 
     private static void clearMyBlocks(Player defender, Combat combat) {

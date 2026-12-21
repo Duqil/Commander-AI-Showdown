@@ -49,6 +49,7 @@ DISCARD = "discard"  # forge_hint_dropout key for "which card from my hand to di
 MAY = "may"  # forge_hint_dropout key for "you may ..." optional triggers (handover step 5)
 ORDER = "order"  # forge_hint_dropout key for "which of my triggers resolves first" (handover step 5)
 BLOCK = "block"  # forge_hint_dropout key for "which creature blocks which attacker" (handover step 3)
+DAMAGE = "damage"  # decision kind: which blockers my attacker kills (uses the "block" switch)
 MAX_BLOCKERS_PER_ATTACKER = 3  # double and triple blocks; more is almost never worth it
 
 
@@ -544,6 +545,30 @@ class BoyBot(Bot):
                 used.discard(group[0]["id"])  # one blocker can't block a menace creature
                 del groups[a["id"]]
         return {str(b["id"]): aid for aid, group in groups.items() for b in group}
+
+    def assign_damage(self, decision: Decision) -> list[int] | None:
+        """My attacker is blocked by several creatures: which ones does its
+        damage kill, in order (blocking handover, Adam 2026-12-21)? Forge's
+        split is the hint (boys/block.py). Same "block" switch as blocking."""
+        self._observe(decision["state"])
+        cands = list(decision.get("candidates") or [])
+        if len(cands) < 2 or BLOCK not in self.brain.forge_hint_dropout:
+            return None
+        left = decision.get("damage", 0)
+        kill: list[int] = []
+        while True:
+            can = [c for c in cands if 0 < c.get("lethal", 0) <= left]
+            if not can:
+                break
+            picked = self._pick(DAMAGE, block.damage_options(can, decision, left),
+                                ["that's all"] + [f"kill {c.get('name', '?')}" for c in can])
+            if picked == 0:
+                break
+            c = can[picked - 1]
+            kill.append(c["id"])
+            left -= c["lethal"]
+            cands.remove(c)
+        return kill
 
     def choose_card(self, decision: Decision) -> int | None:
         self._observe(decision["state"])

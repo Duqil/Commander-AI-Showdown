@@ -71,3 +71,21 @@ class BlockHandoverTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class DamageAssignTest(unittest.TestCase):
+    def test_kills_only_what_damage_allows(self):
+        bot = BoyBot("tester_damage", learn=False, seed=3)
+        bot.brain.forge_hint_dropout["block"] = 0.33
+        d = _decision([], [WALL, ELF])
+        d.update({"kind": "assign_damage", "damage": 2, "trample": False,
+                  "candidates": [dict(WALL, lethal=5, forge_damage=0), dict(ELF, lethal=1, forge_damage=1)]})
+        got = bot.assign_damage(d)
+        self.assertIn(got, ([], [11]))
+
+    def test_off_until_switched_on(self):
+        bot = BoyBot("tester_damage_off", learn=False, seed=1)
+        bot.brain.forge_hint_dropout.pop("block", None)
+        d = _decision([], [WALL, ELF])
+        d.update({"damage": 2, "candidates": [dict(WALL, lethal=5), dict(ELF, lethal=1)]})
+        self.assertIsNone(bot.assign_damage(d))

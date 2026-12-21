@@ -167,3 +167,43 @@ def extra_options(attacker: dict, group: list[dict], free: list[dict], decision:
         o.update(cards.features("block", b, state))
         options.append(o)
     return options
+
+
+# --- Damage assignment: my attacker was blocked by several creatures --------
+#
+# Under today's rules the attacker splits its damage as it likes. The Boy
+# picks the next blocker to kill, one at a time, or "that's all":
+#
+#   dmg_kill            kill this blocker next
+#   dmg_kill_cost       share of my remaining damage it takes to kill it
+#   dmg_kill_value      its mana value (a token counts low)
+#   dmg_kill_commander  it is a commander
+#   dmg_kill_power      its power (a big blocker hits back next turn too)
+#   dmg_stop            stop: the rest goes on as one lump
+#   dmg_stop_trample    ... and with trample, how much would reach the player
+#                       if every blocker were already dead (share of damage)
+
+
+def damage_options(cands: list[dict], decision: dict, left: int) -> list[Features]:
+    """[that's all] + one option per blocker my remaining damage can kill."""
+    state = decision["state"]
+    table = _on_table(state)
+    damage = max(decision.get("damage", 1), 1)
+    stop: Features = {"dmg_stop": 1.0}
+    if not any(c.get("forge_damage", 0) >= c.get("lethal", 1) for c in cands):
+        stop["forge_suggested"] = 1.0
+    if decision.get("trample"):
+        stop["dmg_stop_trample"] = max(left - sum(c.get("lethal", 0) for c in cands), 0) / damage
+    options = [stop]
+    for c in cands:
+        full = table.get(c.get("id"), c)
+        o: Features = {"dmg_kill": 1.0, "dmg_kill_cost": c.get("lethal", 0) / damage,
+                       "dmg_kill_value": 0.3 if full.get("token") else c.get("cmc", 0) / 7,
+                       "dmg_kill_power": max(c.get("power", 0), 0) / 5}
+        if c.get("forge_damage", 0) >= c.get("lethal", 1):
+            o["forge_suggested"] = 1.0
+        if full.get("commander"):
+            o["dmg_kill_commander"] = 1.0
+        o.update(cards.features("kill", c, state))
+        options.append(o)
+    return options
