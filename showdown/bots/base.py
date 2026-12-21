@@ -84,6 +84,16 @@ class Bot:
         """
         return None
 
+    def order_triggers(self, decision: Decision) -> list[int] | None:
+        """Several of my abilities trigger at once: in which order do they go
+        on the stack? Return every candidate "index", the one to put on the
+        stack first (it resolves LAST) first, or None for Forge's order.
+
+        decision["candidates"]: the source cards in Forge's order, each with
+        an "index" and the ability's "description".
+        """
+        return None
+
     def choose_sacrifice(self, decision: Decision) -> int | None:
         """A play you chose costs a sacrifice ("Sacrifice a creature: ..."):
         which one goes? Return a candidate "index", or None for Forge's pick.

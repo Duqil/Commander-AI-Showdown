@@ -79,6 +79,8 @@ def answer_decision(bot: Bot, decision: Decision):
         return bot.choose_sacrifice(decision)
     if kind == "scry":
         return bot.choose_scry(decision)
+    if kind == "order_triggers":
+        return bot.order_triggers(decision)
     return None  # a kind this bot doesn't know: let Forge decide
 
 

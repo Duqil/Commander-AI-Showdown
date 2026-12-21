@@ -27,7 +27,7 @@ import random
 
 from showdown.bots.base import Bot, Decision
 from showdown.bots.simple_bot import own_graveyard_pick
-from showdown.boys import modes, critic, explain, features, profile, sacrifice, scry, threat
+from showdown.boys import modes, critic, explain, features, order, profile, sacrifice, scry, threat
 from showdown.boys.brain import Step
 from showdown.boys.reward import (BROKE_A_DEAL, DAMAGE_TAKEN, GOOD_ANSWER, GOOD_ANSWER_MIN, OFFER_DECLINED, OFFER_MADE, PARTNER_BROKE_MY_DEAL,
                                   attack_bonus, creature_value, damage_weight, game_reward,
@@ -45,6 +45,7 @@ NO_FORGE_HINT = os.environ.get("SHOWDOWN_NO_FORGE_HINT") == "1"
 MULTI_TARGET = "multi_target"  # forge_hint_dropout key for "pick several targets" (handover step 2)
 SACRIFICE = "sacrifice"  # forge_hint_dropout key for "which creature to sacrifice" (handover step 4, costs)
 SCRY = "scry"  # forge_hint_dropout key for "keep on top or bottom" (handover step 5, scry first)
+ORDER = "order"  # forge_hint_dropout key for "which of my triggers resolves first" (handover step 5)
 
 
 LOOP_GUARD = 40  # the same ability more often than this in one turn: pass (choose_play)
@@ -428,6 +429,26 @@ class BoyBot(Bot):
             if self._pick(SCRY, scry.scry_options(card, decision), [f"{name} on top", f"{name} to the bottom"]) == 0:
                 keep.append(card["index"])
         return keep
+
+    def order_triggers(self, decision: Decision) -> list[int] | None:
+        """Several of my abilities trigger at once: in which order (Forge
+        handover step 5, trigger order: Adam, 2026-12-21)? I pick the one to
+        resolve next, one at a time, with Forge's order as a hint
+        (boys/order.py); the stack order is the reverse. Only a Boy whose
+        brain has an "order" share in forge_hint_dropout decides; without it
+        Forge keeps deciding."""
+        self._observe(decision["state"])
+        cands = list(decision.get("candidates") or [])
+        if len(cands) < 2 or ORDER not in self.brain.forge_hint_dropout:
+            return None
+        resolve: list[int] = []
+        while len(cands) > 1:
+            forge_next = cands[-1]["index"]  # Forge's last on the stack resolves first
+            picked = self._pick(ORDER, order.order_options(cands, decision, forge_next),
+                                [f"{c.get('name', '?')} first" for c in cands])
+            resolve.append(cands.pop(picked)["index"])
+        resolve.append(cands[0]["index"])
+        return list(reversed(resolve))
 
     def choose_card(self, decision: Decision) -> int | None:
         self._observe(decision["state"])
