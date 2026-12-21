@@ -91,6 +91,9 @@ class Bot:
         decision["candidates"]: the cards you may discard, each with an "index".
         decision["suggested"]: the indexes Forge's AI would discard.
         decision["min"], decision["max"]: how many must / may go.
+        """
+        return None
+
     def order_triggers(self, decision: Decision) -> list[int] | None:
         """Several of my abilities trigger at once: in which order do they go
         on the stack? Return every candidate "index", the one to put on the
@@ -98,6 +101,17 @@ class Bot:
 
         decision["candidates"]: the source cards in Forge's order, each with
         an "index" and the ability's "description".
+        """
+        return None
+
+    def declare_blockers(self, decision: Decision) -> dict[str, int] | None:
+        """Creatures attack me: which of mine block which? Return
+        {"<blocker id>": attacker id}, or None to keep Forge's blocks.
+
+        decision["attackers"]: creatures attacking me, each with "can_block"
+        (ids of my creatures that may block it) and "forge_blockers" (ids
+        Forge's AI blocks it with).
+        decision["blockers"]: my creatures that can block.
         """
         return None
 
