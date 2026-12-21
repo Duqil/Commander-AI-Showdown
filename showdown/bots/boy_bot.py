@@ -441,6 +441,7 @@ class BoyBot(Bot):
         cands = list(decision.get("candidates") or [])
         if not cands or DISCARD not in self.brain.forge_hint_dropout:
             return None
+        decision["deck_profile"] = self._deck_profile()
         count = max(decision.get("min", 0), min(len(decision.get("suggested") or []), decision.get("max", len(cands))))
         chosen: list[int] = []
         while cands and len(chosen) < count:

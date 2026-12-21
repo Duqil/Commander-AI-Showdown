@@ -118,6 +118,9 @@ DEFAULT_WEIGHTS = {"simple_prior": 2.0, "attack_zero_power": -3.0, "forge_sugges
                    # extra lands when flooded and spells I can't pay for yet.
                    "discard_land_when_short": -2.0, "discard_land_flooded": 1.5, "discard_land_new_color": -1.0,
                    "discard_spell_castable": -1.0, "discard_spell_expensive": 1.0, "discard_commander": -3.0,
+                   # Reanimator-style decks (Adam, 2026-12-21): a wanted card in the graveyard
+                   # is fuel, even my commander. Learnable; no such deck yet.
+                   "discard_graveyard_wanted": 1.0, "discard_commander_graveyard_deck": 2.0,
                    # Sacrifice as a cost (sacrifice.py, Adam 2026-12-13): a play that
                    # costs a creature starts a little disliked, a lot if only my
                    # commander could pay, less for a token or a creature about to die.

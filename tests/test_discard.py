@@ -68,3 +68,21 @@ class DiscardSwitch(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class ReanimatorDiscardTest(unittest.TestCase):
+    """Adam, 2026-12-21: in a deck that brings creatures back from the
+    graveyard, discarding a creature (even the commander) is fuel."""
+
+    def test_graveyard_deck_marks_wanted_cards(self):
+        from showdown.boys import discard
+        prof = {"graveyard_use": 0.8, "wants_in_graveyard": {"creature": 3.0}}
+        creature = {"index": 0, "name": "Big", "type": "Creature — Dragon", "commander": True, "cmc": 6}
+        instant = {"index": 1, "name": "Zap", "type": "Instant", "cmc": 1}
+        state = {"you": "me", "players": [{"name": "me", "battlefield": [], "hand": [creature, instant]}]}
+        opts = discard.discard_options([creature, instant], {"state": state, "deck_profile": prof})
+        self.assertAlmostEqual(opts[0]["discard_graveyard_wanted"], 0.8)
+        self.assertAlmostEqual(opts[0]["discard_commander_graveyard_deck"], 0.8)
+        self.assertNotIn("discard_graveyard_wanted", opts[1])
+        none = discard.discard_options([creature], {"state": state})
+        self.assertNotIn("discard_commander_graveyard_deck", none[0])

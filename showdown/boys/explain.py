@@ -119,6 +119,8 @@ LABELS = {
     "discard_spell_expensive": "a spell I can't pay for soon",
     "discard_spell_cmc": "a big spell",
     "discard_commander": "my commander",
+    "discard_graveyard_wanted": "my deck wants it in the graveyard",
+    "discard_commander_graveyard_deck": "my commander, and my deck brings things back",
     "scry_keep": "keep it on top",
     "scry_bottom": "to the bottom",
     "scry_land": "a land (either face)",
