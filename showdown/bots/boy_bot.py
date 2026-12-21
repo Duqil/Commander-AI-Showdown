@@ -25,9 +25,9 @@ import bisect
 import os
 import random
 
-from showdown.bots.base import Bot, Decision
+from showdown.bots.base import Bot, Decision, wants_to_give
 from showdown.bots.simple_bot import own_graveyard_pick
-from showdown.boys import modes, critic, explain, features, profile, sacrifice, scry, threat
+from showdown.boys import block, modes, critic, discard, explain, features, may, order, profile, sacrifice, scry, threat
 from showdown.boys.brain import Step
 from showdown.boys.reward import (BROKE_A_DEAL, DAMAGE_TAKEN, GOOD_ANSWER, GOOD_ANSWER_MIN, OFFER_DECLINED, OFFER_MADE, PARTNER_BROKE_MY_DEAL,
                                   attack_bonus, creature_value, damage_weight, game_reward,
@@ -45,6 +45,12 @@ NO_FORGE_HINT = os.environ.get("SHOWDOWN_NO_FORGE_HINT") == "1"
 MULTI_TARGET = "multi_target"  # forge_hint_dropout key for "pick several targets" (handover step 2)
 SACRIFICE = "sacrifice"  # forge_hint_dropout key for "which creature to sacrifice" (handover step 4, costs)
 SCRY = "scry"  # forge_hint_dropout key for "keep on top or bottom" (handover step 5, scry first)
+DISCARD = "discard"  # forge_hint_dropout key for "which card from my hand to discard" (handover step 4)
+MAY = "may"  # forge_hint_dropout key for "you may ..." optional triggers (handover step 5)
+ORDER = "order"  # forge_hint_dropout key for "which of my triggers resolves first" (handover step 5)
+BLOCK = "block"  # forge_hint_dropout key for "which creature blocks which attacker" (handover step 3)
+DAMAGE = "damage"  # decision kind: which blockers my attacker kills (uses the "block" switch)
+MAX_BLOCKERS_PER_ATTACKER = 3  # double and triple blocks; more is almost never worth it
 
 
 LOOP_GUARD = 40  # the same ability more often than this in one turn: pass (choose_play)
@@ -428,6 +434,141 @@ class BoyBot(Bot):
             if self._pick(SCRY, scry.scry_options(card, decision), [f"{name} on top", f"{name} to the bottom"]) == 0:
                 keep.append(card["index"])
         return keep
+
+    def choose_discard(self, decision: Decision) -> list[int] | None:
+        """Which cards from my hand I discard (Forge handover step 4,
+        discards: Adam, 2026-12-21). As many as Forge's AI would discard,
+        one at a time, with Forge's pick as a hint (boys/discard.py). Only a
+        Boy whose brain has a "discard" share in forge_hint_dropout decides;
+        without it (the old Boys, and Prime until it's switched on) Forge
+        keeps deciding."""
+        self._observe(decision["state"])
+        cands = list(decision.get("candidates") or [])
+        if not cands or DISCARD not in self.brain.forge_hint_dropout:
+            return None
+        decision["deck_profile"] = self._deck_profile()
+        count = max(decision.get("min", 0), min(len(decision.get("suggested") or []), decision.get("max", len(cands))))
+        chosen: list[int] = []
+        while cands and len(chosen) < count:
+            picked = self._pick(DISCARD, discard.discard_options(cands, decision),
+                                [f"discard {c.get('name', '?')}" for c in cands])
+            chosen.append(cands.pop(picked)["index"])
+        return chosen
+    def confirm_trigger(self, decision: Decision) -> bool | None:
+        """An optional ("you may ...") trigger of mine: yes or no (Forge
+        handover step 5, "may" choices: Adam, 2026-12-21), with Forge's
+        answer as a hint (boys/may.py). A gift I owe always comes first.
+        Only a Boy whose brain has a "may" share in forge_hint_dropout
+        decides; without it Forge keeps deciding."""
+        gift = wants_to_give(decision)
+        if gift is not None:
+            return gift
+        self._observe(decision["state"])
+        if MAY not in self.brain.forge_hint_dropout:
+            return None
+        name = (decision.get("source") or {}).get("name", "?")
+        return self._pick(MAY, may.may_options(decision), [f"use {name}", f"skip {name}"]) == 0
+    def order_triggers(self, decision: Decision) -> list[int] | None:
+        """Several of my abilities trigger at once: in which order (Forge
+        handover step 5, trigger order: Adam, 2026-12-21)? I pick the one to
+        resolve next, one at a time, with Forge's order as a hint
+        (boys/order.py); the stack order is the reverse. Only a Boy whose
+        brain has an "order" share in forge_hint_dropout decides; without it
+        Forge keeps deciding."""
+        self._observe(decision["state"])
+        cands = list(decision.get("candidates") or [])
+        if len(cands) < 2 or ORDER not in self.brain.forge_hint_dropout:
+            return None
+        resolve: list[int] = []
+        while len(cands) > 1:
+            forge_next = cands[-1]["index"]  # Forge's last on the stack resolves first
+            picked = self._pick(ORDER, order.order_options(cands, decision, forge_next),
+                                [f"{c.get('name', '?')} first" for c in cands])
+            resolve.append(cands.pop(picked)["index"])
+        resolve.append(cands[0]["index"])
+        return list(reversed(resolve))
+    def declare_blockers(self, decision: Decision) -> dict[str, int] | None:
+        """My blocks (Forge handover step 3, blocking: Adam, 2026-12-21).
+        Attackers biggest first; for each, "no block" or one free creature of
+        mine. Then, for each blocked attacker, more blockers one at a time
+        (double blocks; menace needs two) until "that's enough". Forge's
+        blocks are the hint (boys/block.py). Only a Boy whose brain has a
+        "block" share in forge_hint_dropout decides; without it Forge keeps
+        its blocks. Returns {"<blocker id>": attacker id}."""
+        self._observe(decision["state"])
+        attackers = sorted(decision.get("attackers") or [], key=lambda a: -a.get("power", 0))
+        if not attackers or BLOCK not in self.brain.forge_hint_dropout:
+            return None
+        blockers = {b["id"]: b for b in decision.get("blockers") or []}
+        table = block._on_table(decision["state"])
+        used: set[int] = set()
+        groups: dict[int, list[dict]] = {}
+        unblocked = 0
+        later = sum(max(a.get("power", 0), 0) for a in attackers)
+
+        def free_for(a: dict) -> list[dict]:
+            return [blockers[i] for i in a.get("can_block", []) if i in blockers and i not in used]
+
+        for a in attackers:
+            power = max(a.get("power", 0), 0)
+            later -= power
+            free = free_for(a)
+            opts = block.block_options(a, free, decision, unblocked + power + later)
+            name = a.get("name", "?")
+            picked = self._pick(BLOCK, opts, [f"let {name} through"] + [f"block {name} with {b.get('name', '?')}" for b in free])
+            if picked == 0:
+                unblocked += power
+            else:
+                b = free[picked - 1]
+                used.add(b["id"])
+                groups[a["id"]] = [b]
+        # Second pass: double (or bigger) blocks on the attackers I blocked.
+        for a in attackers:
+            group = groups.get(a["id"])
+            if not group:
+                continue
+            menace = "menace" in block._kw(a, table)
+            name = a.get("name", "?")
+            while len(group) < MAX_BLOCKERS_PER_ATTACKER:
+                free = free_for(a)
+                if not free and not (menace and len(group) == 1):
+                    break
+                enough = "take back the block on" if menace and len(group) == 1 else "enough blockers on"
+                picked = self._pick(BLOCK, block.extra_options(a, group, free, decision, menace),
+                                    [f"{enough} {name}"] + [f"also block {name} with {b.get('name', '?')}" for b in free])
+                if picked == 0:
+                    break
+                b = free[picked - 1]
+                used.add(b["id"])
+                group.append(b)
+            if menace and len(group) == 1:
+                used.discard(group[0]["id"])  # one blocker can't block a menace creature
+                del groups[a["id"]]
+        return {str(b["id"]): aid for aid, group in groups.items() for b in group}
+
+    def assign_damage(self, decision: Decision) -> list[int] | None:
+        """My attacker is blocked by several creatures: which ones does its
+        damage kill, in order (blocking handover, Adam 2026-12-21)? Forge's
+        split is the hint (boys/block.py). Same "block" switch as blocking."""
+        self._observe(decision["state"])
+        cands = list(decision.get("candidates") or [])
+        if len(cands) < 2 or BLOCK not in self.brain.forge_hint_dropout:
+            return None
+        left = decision.get("damage", 0)
+        kill: list[int] = []
+        while True:
+            can = [c for c in cands if 0 < c.get("lethal", 0) <= left]
+            if not can:
+                break
+            picked = self._pick(DAMAGE, block.damage_options(can, decision, left),
+                                ["that's all"] + [f"kill {c.get('name', '?')}" for c in can])
+            if picked == 0:
+                break
+            c = can[picked - 1]
+            kill.append(c["id"])
+            left -= c["lethal"]
+            cands.remove(c)
+        return kill
 
     def choose_card(self, decision: Decision) -> int | None:
         self._observe(decision["state"])

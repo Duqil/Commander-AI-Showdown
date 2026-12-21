@@ -8,6 +8,7 @@ import forge.LobbyPlayer;
 import forge.ai.AiCache;
 import forge.ai.ComputerUtil;
 import forge.ai.ComputerUtilAbility;
+import forge.ai.ComputerUtilCombat;
 import forge.ai.ComputerUtilCost;
 import forge.ai.ComputerUtilMana;
 import forge.ai.PlayerControllerAi;
@@ -18,6 +19,7 @@ import forge.game.ability.AbilityUtils;
 import forge.game.ability.ApiType;
 import forge.game.card.Card;
 import forge.game.card.CardCollection;
+import forge.game.card.CardCollectionView;
 import forge.game.combat.Combat;
 import forge.game.combat.CombatUtil;
 import forge.game.player.DelayedReveal;
@@ -55,8 +57,15 @@ import java.util.Map;
  *                       (any fetch land), or "look at the top N" (Drawn from Dreams)
  *
  *      scry           - which looked-at cards stay on top (Forge's pick as a hint)
+ *      choose_discard - which cards from my own hand I discard (Forge's pick as a hint)
  *      confirm_trigger - use an optional ("you may") triggered ability or not.
  *                       Python may answer null to let Forge's AI decide.
+ *      order_triggers - in which order my triggers that fire together go on
+ *                       the stack (Forge's order as a hint; null keeps it).
+ *      block          - which of my creatures block which attacker (Forge's
+ *                       blocks as a hint; null keeps them).
+ *      assign_damage  - my attacker is blocked by several creatures: which
+ *                       ones get lethal damage first (Forge's split as a hint).
  *      choose_targets (trigger: true) - who or what a triggered ability aims at,
  *                       when it aims at players or permanents ("target opponent
  *                       creates a Treasure": Generous Plunderer; "suspect target
@@ -1330,13 +1339,58 @@ public class PythonPlayerController extends PlayerControllerAi {
         return yes;
     }
 
+    /**
+     * Several of my abilities trigger at once: which goes on the stack first?
+     * (Forge handover step 5, trigger order: Adam, 2026-12-21.) Forge's AI
+     * orders them first; Python gets that order as a hint and may answer a
+     * new order, or null to keep Forge's.
+     */
+    @Override
+    public List<SpellAbility> orderSimultaneousSa(List<SpellAbility> activePlayerSAs) {
+        List<SpellAbility> forgeOrder = super.orderSimultaneousSa(activePlayerSAs);
+        if (forgeOrder.size() < 2) {
+            return forgeOrder;
+        }
+        JsonObject extra = new JsonObject();
+        JsonArray cands = new JsonArray();
+        for (int i = 0; i < forgeOrder.size(); i++) {
+            SpellAbility sa = forgeOrder.get(i);
+            JsonObject c = StateSnapshot.card(sa.getHostCard());
+            c.addProperty("index", i);
+            c.addProperty("description", sa.getDescription());
+            c.addProperty("trigger", sa.isTrigger());
+            cands.add(c);
+        }
+        extra.add("candidates", cands);  // in Forge's order: index 0 goes on the stack first
+        JsonElement choice = ask("order_triggers", extra).get("choice");
+        if (isNull(choice) || !choice.isJsonArray() || choice.getAsJsonArray().size() != forgeOrder.size()) {
+            return forgeOrder;
+        }
+        List<SpellAbility> order = new ArrayList<>();
+        boolean[] used = new boolean[forgeOrder.size()];
+        for (JsonElement e : choice.getAsJsonArray()) {
+            int i = e.getAsInt();
+            if (i < 0 || i >= forgeOrder.size() || used[i]) {
+                return forgeOrder;
+            }
+            used[i] = true;
+            order.add(forgeOrder.get(i));
+        }
+        return order;
+    }
+
     private boolean askConfirmTrigger(WrappedAbility wrapper) {
         JsonObject extra = new JsonObject();
         extra.add("source", StateSnapshot.card(wrapper.getHostCard()));
         extra.addProperty("description", wrapper.getWrappedAbility().getDescription());
+        // Forge's own answer first: the hint for a Boy who decides himself
+        // ("may" handover, step 5), and the answer when Python says null.
+        // Forge's AI puts back any targets it tried (PlayerControllerAi).
+        boolean forgeYes = super.confirmTrigger(wrapper);
+        extra.addProperty("suggested", forgeYes);
         JsonElement choice = ask("confirm_trigger", extra).get("choice");
         if (isNull(choice)) {
-            return super.confirmTrigger(wrapper);
+            return forgeYes;
         }
         return choice.getAsBoolean();
     }
@@ -1552,6 +1606,165 @@ public class PythonPlayerController extends PlayerControllerAi {
     }
 
     // ------------------------------------------------------------------
+    // 1b. Blocking: Forge's AI blocks first (the hint, and the fallback);
+    //     Python may answer its own blocks (handover step 3, Adam 2026-12-21).
+    // ------------------------------------------------------------------
+
+    @Override
+    public void declareBlockers(Player defender, Combat combat) {
+        super.declareBlockers(defender, combat);
+        if (defender != getPlayer()) {
+            return;
+        }
+        List<Card> attackers = new ArrayList<>();
+        for (Card a : combat.getAttackers()) {
+            if (combat.getDefenderPlayerByAttacker(a) == defender) {
+                attackers.add(a);
+            }
+        }
+        List<Card> blockers = new ArrayList<>();
+        CardCollection forgeBlockers = combat.getAllBlockers();
+        for (Card b : defender.getCreaturesInPlay()) {
+            if (CombatUtil.canBlock(b) || forgeBlockers.contains(b)) {
+                blockers.add(b);
+            }
+        }
+        if (attackers.isEmpty() || blockers.isEmpty()) {
+            return;
+        }
+        // Forge's blocks: kept to send as the hint and to put back if
+        // Python's blocks break a rule (menace, "must be blocked"...).
+        List<Card[]> forgeBlocks = new ArrayList<>();
+        JsonArray attackersJson = new JsonArray();
+        for (Card a : attackers) {
+            JsonObject aj = StateSnapshot.card(a);
+            JsonArray can = new JsonArray();
+            for (Card b : blockers) {
+                if (CombatUtil.canBlock(a, b)) {
+                    can.add(b.getId());
+                }
+            }
+            JsonArray forgeIds = new JsonArray();
+            for (Card b : combat.getBlockers(a)) {
+                if (b.getController() == defender) {
+                    forgeIds.add(b.getId());
+                    forgeBlocks.add(new Card[] {a, b});
+                }
+            }
+            aj.add("can_block", can);
+            aj.add("forge_blockers", forgeIds);
+            attackersJson.add(aj);
+        }
+        JsonArray blockersJson = new JsonArray();
+        for (Card b : blockers) {
+            blockersJson.add(StateSnapshot.card(b));
+        }
+        JsonObject extra = new JsonObject();
+        extra.add("attackers", attackersJson);
+        extra.add("blockers", blockersJson);
+        JsonElement choice = ask("block", extra).get("choice");
+        if (isNull(choice) || !choice.isJsonObject()) {
+            return; // keep Forge's blocks
+        }
+        Map<Integer, Card> byId = new HashMap<>();
+        for (Card c : attackers) byId.put(c.getId(), c);
+        for (Card c : blockers) byId.put(c.getId(), c);
+        clearMyBlocks(defender, combat);
+        // choice looks like {"<blocker id>": <attacker id>, ...}
+        for (Map.Entry<String, JsonElement> e : choice.getAsJsonObject().entrySet()) {
+            Card b = byId.get(Integer.parseInt(e.getKey()));
+            Card a = byId.get(e.getValue().getAsInt());
+            if (a == null || b == null || !attackers.contains(a) || !blockers.contains(b)
+                    || combat.getAllBlockers().contains(b) || !CombatUtil.canBlock(a, b, combat)) {
+                System.err.println("[bridge] Ignoring illegal block " + e.getKey() + " -> " + e.getValue());
+                continue;
+            }
+            combat.addBlocker(a, b);
+        }
+        if (CombatUtil.validateBlocks(combat, defender) != null) {
+            System.err.println("[bridge] Python's blocks broke a block rule; Forge's blocks instead.");
+            clearMyBlocks(defender, combat);
+            for (Card[] ab : forgeBlocks) {
+                combat.addBlocker(ab[0], ab[1]);
+            }
+        }
+    }
+
+    /**
+     * My attacker is blocked by two or more creatures: which of them does its
+     * damage kill? (Blocking handover, Adam 2026-12-21.) Only under today's
+     * rules, where the attacker splits damage freely (overrideOrder). Forge's
+     * split goes to Python as the hint; Python answers the blockers to kill,
+     * in order, or null to keep Forge's split. The rest of the damage goes
+     * to the player with trample, else to the first blocker it couldn't kill.
+     */
+    @Override
+    public Map<Card, Integer> assignCombatDamage(Card attacker, forge.game.card.CardCollectionView blockers,
+            forge.game.card.CardCollectionView remaining, int damageDealt, GameEntity defender, boolean overrideOrder) {
+        Map<Card, Integer> forgeSplit = super.assignCombatDamage(attacker, blockers, remaining, damageDealt, defender, overrideOrder);
+        if (forgeSplit == null || !overrideOrder || defender == null || blockers.size() < 2
+                || attacker.getController() != getPlayer() || !attacker.isAttacking()) {
+            return forgeSplit;
+        }
+        JsonArray cands = new JsonArray();
+        Map<Integer, Card> byId = new HashMap<>();
+        for (Card b : blockers) {
+            JsonObject bj = StateSnapshot.card(b);
+            bj.addProperty("lethal", ComputerUtilCombat.getEnoughDamageToKill(b, damageDealt, attacker, true));
+            Integer f = forgeSplit.get(b);
+            bj.addProperty("forge_damage", f == null ? 0 : f);
+            cands.add(bj);
+            byId.put(b.getId(), b);
+        }
+        JsonObject extra = new JsonObject();
+        extra.add("attacker", StateSnapshot.card(attacker));
+        extra.add("candidates", cands);
+        extra.addProperty("damage", damageDealt);
+        extra.addProperty("trample", attacker.hasKeyword(forge.game.keyword.Keyword.TRAMPLE));
+        JsonElement choice = ask("assign_damage", extra).get("choice");
+        if (isNull(choice) || !choice.isJsonArray()) {
+            return forgeSplit;
+        }
+        Map<Card, Integer> split = new HashMap<>();
+        int left = damageDealt;
+        for (JsonElement e : choice.getAsJsonArray()) {
+            Card b = byId.get(e.getAsInt());
+            if (b == null || split.containsKey(b)) {
+                return forgeSplit;
+            }
+            int need = ComputerUtilCombat.getEnoughDamageToKill(b, damageDealt, attacker, true);
+            if (need > left) {
+                break;
+            }
+            split.put(b, need);
+            left -= need;
+        }
+        if (left > 0) {
+            boolean trample = attacker.hasKeyword(forge.game.keyword.Keyword.TRAMPLE);
+            boolean allDead = split.size() == blockers.size();
+            if (trample && allDead) {
+                split.put(null, left);
+            } else {
+                Card rest = null;
+                for (Card b : blockers) {
+                    if (!split.containsKey(b)) { rest = b; break; }
+                }
+                if (rest == null) rest = blockers.getFirst();
+                split.merge(rest, left, Integer::sum);
+            }
+        }
+        return split;
+    }
+
+    private static void clearMyBlocks(Player defender, Combat combat) {
+        for (Card b : new ArrayList<>(combat.getAllBlockers())) {
+            if (b.getController() == defender) {
+                combat.undoBlockingAssignment(b);
+            }
+        }
+    }
+
+    // ------------------------------------------------------------------
     // 2a. Scry: Python decides (Forge's pick is the hint). Surveil: Forge's
     //     AI decides. We write down what happened either way.
     // ------------------------------------------------------------------
@@ -1614,6 +1827,74 @@ public class PythonPlayerController extends PlayerControllerAi {
             }
         }
         return org.apache.commons.lang3.tuple.ImmutablePair.of(top, bottom);
+    }
+
+    // ------------------------------------------------------------------
+    // 2b. Discards from my own hand: Python decides (Forge's pick is the hint)
+    // ------------------------------------------------------------------
+
+    /**
+     * "Discard a card", a looter, "discard two unless...": when I discard from
+     * my own hand, Python may pick the cards (Forge handover step 4, Adam
+     * 2026-12-21). Python answers a list of indexes, or null for Forge's pick
+     * (the old Boys, and Prime until "discard" is switched on in his brain).
+     * Someone else making me discard, or me choosing from another player's
+     * hand, stays with Forge.
+     */
+    @Override
+    public CardCollection chooseCardsToDiscardFrom(Player p, SpellAbility sa, CardCollection validCards, int min,
+            int max, CardCollectionView visibleToChooser) {
+        CardCollection forgePick = super.chooseCardsToDiscardFrom(p, sa, validCards, min, max, visibleToChooser);
+        if (p != getPlayer()) {
+            return forgePick;
+        }
+        return askDiscard(validCards, forgePick, min, max, sa);
+    }
+
+    /** The hand-size limit at the end of my turn: same question, Forge's pick as the hint. */
+    @Override
+    public CardCollectionView chooseCardsToDiscardToMaximumHandSize(int numDiscard) {
+        CardCollectionView forgePick = super.chooseCardsToDiscardToMaximumHandSize(numDiscard);
+        CardCollection hand = new CardCollection(getPlayer().getCardsIn(forge.game.zone.ZoneType.Hand));
+        return askDiscard(hand, new CardCollection(forgePick), numDiscard, numDiscard, null);
+    }
+
+    /** Ask Python which cards to discard; Forge's pick if it answers null or a wrong count. */
+    private CardCollection askDiscard(CardCollection cands, CardCollection forgePick, int min, int max, SpellAbility sa) {
+        List<Card> list = new ArrayList<>(cands);
+        if (list.isEmpty() || forgePick == null) {
+            return forgePick;
+        }
+        JsonObject extra = new JsonObject();
+        JsonArray arr = new JsonArray();
+        JsonArray suggested = new JsonArray();
+        for (int i = 0; i < list.size(); i++) {
+            JsonObject c = StateSnapshot.card(list.get(i));
+            c.addProperty("index", i);
+            arr.add(c);
+            if (forgePick.contains(list.get(i))) {
+                suggested.add(i); // Forge's AI would discard this one
+            }
+        }
+        extra.add("candidates", arr);
+        extra.add("suggested", suggested);
+        extra.addProperty("min", min);
+        extra.addProperty("max", max);
+        if (sa != null && sa.getHostCard() != null) {
+            extra.add("spell", StateSnapshot.card(sa.getHostCard()));
+        }
+        JsonElement choice = ask("choose_discard", extra).get("choice");
+        if (isNull(choice) || !choice.isJsonArray()) {
+            return forgePick;
+        }
+        CardCollection out = new CardCollection();
+        for (JsonElement idx : choice.getAsJsonArray()) {
+            int i = idx.getAsInt();
+            if (i >= 0 && i < list.size() && !out.contains(list.get(i))) {
+                out.add(list.get(i));
+            }
+        }
+        return out.size() >= min && out.size() <= max ? out : forgePick;
     }
 
     @Override

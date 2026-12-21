@@ -113,6 +113,32 @@ DEFAULT_WEIGHTS = {"simple_prior": 2.0, "attack_zero_power": -3.0, "forge_sugges
                    # short, dead weight when flooded; spells I can cast soon stay.
                    "scry_land_when_short": 2.0, "scry_land_none_in_hand": 1.0, "scry_land_flooded": -1.5,
                    "scry_land_new_color": 1.0, "scry_spell_castable": 1.0, "scry_spell_expensive": -1.0,
+                   # Discard (boys/discard.py, handover step 4): the mirror of scry.
+                   # Keep lands when short and spells I can cast soon; throw away
+                   # extra lands when flooded and spells I can't pay for yet.
+                   "discard_land_when_short": -2.0, "discard_land_flooded": 1.5, "discard_land_new_color": -1.0,
+                   "discard_spell_castable": -1.0, "discard_spell_expensive": 1.0, "discard_commander": -3.0,
+                   # Reanimator-style decks (Adam, 2026-12-21): a wanted card in the graveyard
+                   # is fuel, even my commander. Learnable; no such deck yet.
+                   "discard_graveyard_wanted": 1.0, "discard_commander_graveyard_deck": 2.0,
+                   # "You may ..." (boys/may.py, handover step 5): free help is a yes;
+                   # a price or losing life makes me think; swap life when behind.
+                   "may_yes": 0.5, "may_has_cost": -1.0, "may_draw": 0.5, "may_lose_life": -0.5,
+                   "may_life_swap_gain": 3.0,
+                   # Trigger order (boys/order.py, handover step 5): make things first,
+                   # then count or pump them.
+                   "order_makes_things": 1.0, "order_counts_things": -1.0, "order_pumps_all": -1.0,
+                   # Blocking (boys/block.py, handover step 3): good trades are good,
+                   # chump only when the damage hurts, never let lethal through.
+                   "block_kills_attacker": 1.5, "block_blocker_dies": -1.5, "block_chump": -1.0,
+                   "block_free": 0.5, "block_blocker_value": -1.0, "block_blocker_commander": -2.0,
+                   "block_attacker_commander": 0.5, "block_saves": 2.0, "block_none_lethal": -4.0,
+                   # Double blocks: only when together they kill it (or menace needs two).
+                   "block_extra": -1.0, "block_extra_kills": 2.0, "block_extra_menace": 1.5,
+                   # My attacker's damage vs several blockers: kill the most valuable
+                   # and dangerous ones I can afford; stopping early wastes damage.
+                   "dmg_kill": 1.0, "dmg_kill_value": 1.0, "dmg_kill_power": 0.5,
+                   "dmg_kill_commander": 1.5, "dmg_kill_cost": -0.5, "dmg_stop_trample": 1.0,
                    # Sacrifice as a cost (sacrifice.py, Adam 2026-12-13): a play that
                    # costs a creature starts a little disliked, a lot if only my
                    # commander could pay, less for a token or a creature about to die.

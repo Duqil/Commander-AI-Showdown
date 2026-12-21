@@ -84,6 +84,47 @@ class Bot:
         """
         return None
 
+    def choose_discard(self, decision: Decision) -> list[int] | None:
+        """Discard from your own hand ("discard a card", a looter, the hand-size
+        limit): which cards go? Return their "index"es, or None for Forge's pick.
+
+        decision["candidates"]: the cards you may discard, each with an "index".
+        decision["suggested"]: the indexes Forge's AI would discard.
+        decision["min"], decision["max"]: how many must / may go.
+        """
+        return None
+
+    def order_triggers(self, decision: Decision) -> list[int] | None:
+        """Several of my abilities trigger at once: in which order do they go
+        on the stack? Return every candidate "index", the one to put on the
+        stack first (it resolves LAST) first, or None for Forge's order.
+
+        decision["candidates"]: the source cards in Forge's order, each with
+        an "index" and the ability's "description".
+        """
+        return None
+
+    def declare_blockers(self, decision: Decision) -> dict[str, int] | None:
+        """Creatures attack me: which of mine block which? Return
+        {"<blocker id>": attacker id}, or None to keep Forge's blocks.
+
+        decision["attackers"]: creatures attacking me, each with "can_block"
+        (ids of my creatures that may block it) and "forge_blockers" (ids
+        Forge's AI blocks it with).
+        decision["blockers"]: my creatures that can block.
+        """
+        return None
+
+    def assign_damage(self, decision: Decision) -> list[int] | None:
+        """My attacker is blocked by several creatures: return the ids of the
+        blockers to kill, in order, or None for Forge's split.
+
+        decision["candidates"]: the blockers, each with "lethal" (damage it
+        takes to kill it) and "forge_damage" (what Forge would give it).
+        decision["damage"], decision["trample"]: the attacker's damage.
+        """
+        return None
+
     def choose_sacrifice(self, decision: Decision) -> int | None:
         """A play you chose costs a sacrifice ("Sacrifice a creature: ..."):
         which one goes? Return a candidate "index", or None for Forge's pick.
