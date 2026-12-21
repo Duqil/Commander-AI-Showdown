@@ -8,9 +8,10 @@ steps. With no "block" share Forge keeps deciding, so this code does nothing
 until it's switched on in the brain file.
 
 The Boy goes through the creatures attacking him, biggest first, and for each
-one picks "no block" or one of his creatures that can still block it. (No
-double blocks yet: Forge still does those when the Boy doesn't decide. An
-attacker with menace needs two blockers, so for now it only gets "no block".)
+one picks "no block" or one of his creatures that can still block it. Then a
+second pass: for each attacker he blocked, "add another blocker" (a double or
+triple block) or "that's enough". An attacker with menace needs two blockers,
+so there "that's enough" with one blocker means "take the block back".
 The inputs say how the fight would go, never a card name:
 
   block_kills_attacker     my blocker deals lethal damage to it
@@ -23,6 +24,16 @@ The inputs say how the fight would go, never a card name:
   block_saves              share of my life this block saves
   block_none_damage        "no block": share of my life it takes
   block_none_lethal        "no block": all unblocked damage would kill me
+
+and for the second pass:
+
+  block_extra              add one more blocker to a block
+  block_extra_kills        ... and now my blockers together kill the attacker
+                           (they didn't before)
+  block_extra_menace       ... and the attacker has menace (one blocker is
+                           not allowed, so this makes the block legal)
+  block_enough             "that's enough" (or, with menace and one blocker,
+                           take the block back)
 
 plus the blocker's memory/text features (cards.py) under the verb "block".
 All learnable; the starting values (brain.py) only say what a player would
@@ -104,6 +115,51 @@ def block_options(attacker: dict, free: list[dict], decision: dict, incoming: in
                 o["block_chump"] = 1.0
         if not dies_a and not dies_b:
             o["block_free"] = 1.0
+        if b_full.get("commander"):
+            o["block_blocker_commander"] = 1.0
+        if a_full.get("commander"):
+            o["block_attacker_commander"] = 1.0
+        o.update(cards.features("block", b, state))
+        options.append(o)
+    return options
+
+
+def group_kills(attacker: dict, group: list[dict], table: dict[int, dict]) -> bool:
+    """Do these blockers together deal lethal damage to the attacker?
+    (First strike ignored: close enough for a starting guess.)"""
+    a_kw = _kw(attacker, table)
+    if not group or "indestructible" in a_kw:
+        return False
+    if any("deathtouch" in _kw(b, table) and b.get("power", 0) > 0 for b in group):
+        return True
+    return sum(max(b.get("power", 0), 0) for b in group) >= attacker.get("toughness", 0) - attacker.get("damage", 0)
+
+
+def extra_options(attacker: dict, group: list[dict], free: list[dict], decision: dict,
+                  menace: bool) -> list[Features]:
+    """[that's enough] + one option per free blocker: "add it to this block"."""
+    state = decision["state"]
+    table = _on_table(state)
+    forge = set(attacker.get("forge_blockers", []))
+    a_full = table.get(attacker.get("id"), attacker)
+    kills_now = group_kills(attacker, group, table)
+    enough: Features = {"block_enough": 1.0}
+    if not (forge - {b["id"] for b in group}) or not any(b["id"] in forge for b in free):
+        enough["forge_suggested"] = 1.0
+    options = [enough]
+    for b in free:
+        b_full = table.get(b.get("id"), b)
+        _, dies = fight(attacker, b, table)
+        o: Features = {"block_extra": 1.0}
+        if b["id"] in forge:
+            o["forge_suggested"] = 1.0
+        if not kills_now and group_kills(attacker, group + [b], table):
+            o["block_extra_kills"] = 1.0
+        if menace and len(group) == 1:
+            o["block_extra_menace"] = 1.0
+        if dies:
+            o["block_blocker_dies"] = 1.0
+            o["block_blocker_value"] = (0.3 if b_full.get("token") else b.get("cmc", 0) / 7)
         if b_full.get("commander"):
             o["block_blocker_commander"] = 1.0
         if a_full.get("commander"):

@@ -50,11 +50,23 @@ class BlockHandoverTest(unittest.TestCase):
         self.assertTrue(set(got) <= {"10", "11"})
         self.assertTrue(all(v == 1 for v in got.values()))
 
-    def test_menace_not_blocked_alone(self):
-        bot = BoyBot("tester_block_menace", learn=False, seed=1)
-        bot.brain.forge_hint_dropout["block"] = 0.33
+    def test_menace_never_blocked_alone(self):
         m = dict(BEAR, keywords=["menace"])
-        self.assertEqual(bot.declare_blockers(_decision([m], [WALL, ELF])), {})
+        for seed in range(20):
+            bot = BoyBot("tester_block_menace", learn=False, seed=seed)
+            bot.brain.forge_hint_dropout["block"] = 0.33
+            got = bot.declare_blockers(_decision([m], [WALL, ELF]))
+            self.assertIn(len(got), (0, 2))
+
+    def test_double_block_inputs(self):
+        ogre = {"id": 2, "name": "Ogre", "power": 3, "toughness": 3, "cmc": 3, "can_block": [11, 12]}
+        elf2 = dict(ELF, id=12, power=2, toughness=2)
+        d = _decision([ogre], [ELF, elf2])
+        opts = block.extra_options(ogre, [ELF], [elf2], d, menace=False)
+        self.assertEqual(opts[1]["block_extra_kills"], 1.0)
+        self.assertEqual(opts[1]["block_blocker_dies"], 1.0)
+        self.assertTrue(block.group_kills(ogre, [ELF, elf2], {}))
+        self.assertFalse(block.group_kills(ogre, [ELF], {}))
 
 
 if __name__ == "__main__":

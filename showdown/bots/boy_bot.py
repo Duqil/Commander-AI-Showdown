@@ -49,6 +49,7 @@ DISCARD = "discard"  # forge_hint_dropout key for "which card from my hand to di
 MAY = "may"  # forge_hint_dropout key for "you may ..." optional triggers (handover step 5)
 ORDER = "order"  # forge_hint_dropout key for "which of my triggers resolves first" (handover step 5)
 BLOCK = "block"  # forge_hint_dropout key for "which creature blocks which attacker" (handover step 3)
+MAX_BLOCKERS_PER_ATTACKER = 3  # double and triple blocks; more is almost never worth it
 
 
 LOOP_GUARD = 40  # the same ability more often than this in one turn: pass (choose_play)
@@ -488,9 +489,11 @@ class BoyBot(Bot):
     def declare_blockers(self, decision: Decision) -> dict[str, int] | None:
         """My blocks (Forge handover step 3, blocking: Adam, 2026-12-21).
         Attackers biggest first; for each, "no block" or one free creature of
-        mine, with Forge's blocks as a hint (boys/block.py). Only a Boy whose
-        brain has a "block" share in forge_hint_dropout decides; without it
-        Forge keeps its blocks. Returns {"<blocker id>": attacker id}."""
+        mine. Then, for each blocked attacker, more blockers one at a time
+        (double blocks; menace needs two) until "that's enough". Forge's
+        blocks are the hint (boys/block.py). Only a Boy whose brain has a
+        "block" share in forge_hint_dropout decides; without it Forge keeps
+        its blocks. Returns {"<blocker id>": attacker id}."""
         self._observe(decision["state"])
         attackers = sorted(decision.get("attackers") or [], key=lambda a: -a.get("power", 0))
         if not attackers or BLOCK not in self.brain.forge_hint_dropout:
@@ -498,14 +501,17 @@ class BoyBot(Bot):
         blockers = {b["id"]: b for b in decision.get("blockers") or []}
         table = block._on_table(decision["state"])
         used: set[int] = set()
-        blocks: dict[str, int] = {}
+        groups: dict[int, list[dict]] = {}
         unblocked = 0
         later = sum(max(a.get("power", 0), 0) for a in attackers)
+
+        def free_for(a: dict) -> list[dict]:
+            return [blockers[i] for i in a.get("can_block", []) if i in blockers and i not in used]
+
         for a in attackers:
             power = max(a.get("power", 0), 0)
             later -= power
-            menace = "menace" in block._kw(a, table)
-            free = [] if menace else [blockers[i] for i in a.get("can_block", []) if i in blockers and i not in used]
+            free = free_for(a)
             opts = block.block_options(a, free, decision, unblocked + power + later)
             name = a.get("name", "?")
             picked = self._pick(BLOCK, opts, [f"let {name} through"] + [f"block {name} with {b.get('name', '?')}" for b in free])
@@ -514,8 +520,30 @@ class BoyBot(Bot):
             else:
                 b = free[picked - 1]
                 used.add(b["id"])
-                blocks[str(b["id"])] = a["id"]
-        return blocks
+                groups[a["id"]] = [b]
+        # Second pass: double (or bigger) blocks on the attackers I blocked.
+        for a in attackers:
+            group = groups.get(a["id"])
+            if not group:
+                continue
+            menace = "menace" in block._kw(a, table)
+            name = a.get("name", "?")
+            while len(group) < MAX_BLOCKERS_PER_ATTACKER:
+                free = free_for(a)
+                if not free and not (menace and len(group) == 1):
+                    break
+                enough = "take back the block on" if menace and len(group) == 1 else "enough blockers on"
+                picked = self._pick(BLOCK, block.extra_options(a, group, free, decision, menace),
+                                    [f"{enough} {name}"] + [f"also block {name} with {b.get('name', '?')}" for b in free])
+                if picked == 0:
+                    break
+                b = free[picked - 1]
+                used.add(b["id"])
+                group.append(b)
+            if menace and len(group) == 1:
+                used.discard(group[0]["id"])  # one blocker can't block a menace creature
+                del groups[a["id"]]
+        return {str(b["id"]): aid for aid, group in groups.items() for b in group}
 
     def choose_card(self, decision: Decision) -> int | None:
         self._observe(decision["state"])
