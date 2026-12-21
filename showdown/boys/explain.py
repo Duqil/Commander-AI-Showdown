@@ -110,6 +110,18 @@ LABELS = {
     "spell_hits_nothing": "the spell has nothing to hit right now",
     "ability_no_impact": "look-ahead: this ability changes nothing",
     "what_if_card_quality": "look-ahead: draws a card or sets up my draws",
+    "block": "block it",
+    "block_none": "let it through",
+    "block_kills_attacker": "my blocker kills it",
+    "block_blocker_dies": "my blocker dies",
+    "block_chump": "a chump block",
+    "block_free": "nobody dies",
+    "block_blocker_value": "a valuable blocker dies",
+    "block_blocker_commander": "my commander blocks",
+    "block_attacker_commander": "stops commander damage",
+    "block_saves": "saves me life",
+    "block_none_damage": "I take the damage",
+    "block_none_lethal": "the damage would kill me",
     "scry_keep": "keep it on top",
     "scry_bottom": "to the bottom",
     "scry_land": "a land (either face)",
@@ -196,7 +208,7 @@ def explain(brain, kind: str, options: list[dict], picked: int, probs: list[floa
 
 KIND_WORDS = {"play": "Plays", "attack": "Attacks", "target": "Targets", "mode": "Chooses mode",
               "mulligan": "Mulligan", "pick_card": "Picks", "keyword_cost": "Extra cost", "sacrifice": "Sacrifices",
-              "scry": "Scry"}
+              "scry": "Scry", "block": "Block"}
 
 
 def strength(v: float) -> str:

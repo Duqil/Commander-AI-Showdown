@@ -113,6 +113,11 @@ DEFAULT_WEIGHTS = {"simple_prior": 2.0, "attack_zero_power": -3.0, "forge_sugges
                    # short, dead weight when flooded; spells I can cast soon stay.
                    "scry_land_when_short": 2.0, "scry_land_none_in_hand": 1.0, "scry_land_flooded": -1.5,
                    "scry_land_new_color": 1.0, "scry_spell_castable": 1.0, "scry_spell_expensive": -1.0,
+                   # Blocking (boys/block.py, handover step 3): good trades are good,
+                   # chump only when the damage hurts, never let lethal through.
+                   "block_kills_attacker": 1.5, "block_blocker_dies": -1.5, "block_chump": -1.0,
+                   "block_free": 0.5, "block_blocker_value": -1.0, "block_blocker_commander": -2.0,
+                   "block_attacker_commander": 0.5, "block_saves": 2.0, "block_none_lethal": -4.0,
                    # Sacrifice as a cost (sacrifice.py, Adam 2026-12-13): a play that
                    # costs a creature starts a little disliked, a lot if only my
                    # commander could pay, less for a token or a creature about to die.

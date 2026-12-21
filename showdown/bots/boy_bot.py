@@ -27,7 +27,7 @@ import random
 
 from showdown.bots.base import Bot, Decision
 from showdown.bots.simple_bot import own_graveyard_pick
-from showdown.boys import modes, critic, explain, features, profile, sacrifice, scry, threat
+from showdown.boys import block, modes, critic, explain, features, profile, sacrifice, scry, threat
 from showdown.boys.brain import Step
 from showdown.boys.reward import (BROKE_A_DEAL, DAMAGE_TAKEN, GOOD_ANSWER, GOOD_ANSWER_MIN, OFFER_DECLINED, OFFER_MADE, PARTNER_BROKE_MY_DEAL,
                                   attack_bonus, creature_value, damage_weight, game_reward,
@@ -45,6 +45,7 @@ NO_FORGE_HINT = os.environ.get("SHOWDOWN_NO_FORGE_HINT") == "1"
 MULTI_TARGET = "multi_target"  # forge_hint_dropout key for "pick several targets" (handover step 2)
 SACRIFICE = "sacrifice"  # forge_hint_dropout key for "which creature to sacrifice" (handover step 4, costs)
 SCRY = "scry"  # forge_hint_dropout key for "keep on top or bottom" (handover step 5, scry first)
+BLOCK = "block"  # forge_hint_dropout key for "which creature blocks which attacker" (handover step 3)
 
 
 LOOP_GUARD = 40  # the same ability more often than this in one turn: pass (choose_play)
@@ -428,6 +429,38 @@ class BoyBot(Bot):
             if self._pick(SCRY, scry.scry_options(card, decision), [f"{name} on top", f"{name} to the bottom"]) == 0:
                 keep.append(card["index"])
         return keep
+
+    def declare_blockers(self, decision: Decision) -> dict[str, int] | None:
+        """My blocks (Forge handover step 3, blocking: Adam, 2026-12-21).
+        Attackers biggest first; for each, "no block" or one free creature of
+        mine, with Forge's blocks as a hint (boys/block.py). Only a Boy whose
+        brain has a "block" share in forge_hint_dropout decides; without it
+        Forge keeps its blocks. Returns {"<blocker id>": attacker id}."""
+        self._observe(decision["state"])
+        attackers = sorted(decision.get("attackers") or [], key=lambda a: -a.get("power", 0))
+        if not attackers or BLOCK not in self.brain.forge_hint_dropout:
+            return None
+        blockers = {b["id"]: b for b in decision.get("blockers") or []}
+        table = block._on_table(decision["state"])
+        used: set[int] = set()
+        blocks: dict[str, int] = {}
+        unblocked = 0
+        later = sum(max(a.get("power", 0), 0) for a in attackers)
+        for a in attackers:
+            power = max(a.get("power", 0), 0)
+            later -= power
+            menace = "menace" in block._kw(a, table)
+            free = [] if menace else [blockers[i] for i in a.get("can_block", []) if i in blockers and i not in used]
+            opts = block.block_options(a, free, decision, unblocked + power + later)
+            name = a.get("name", "?")
+            picked = self._pick(BLOCK, opts, [f"let {name} through"] + [f"block {name} with {b.get('name', '?')}" for b in free])
+            if picked == 0:
+                unblocked += power
+            else:
+                b = free[picked - 1]
+                used.add(b["id"])
+                blocks[str(b["id"])] = a["id"]
+        return blocks
 
     def choose_card(self, decision: Decision) -> int | None:
         self._observe(decision["state"])

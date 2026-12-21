@@ -56,6 +56,8 @@ import java.util.Map;
  *
  *      scry           - which looked-at cards stay on top (Forge's pick as a hint)
  *      confirm_trigger - use an optional ("you may") triggered ability or not.
+ *      block          - which of my creatures block which attacker (Forge's
+ *                       blocks as a hint; null keeps them).
  *                       Python may answer null to let Forge's AI decide.
  *      choose_targets (trigger: true) - who or what a triggered ability aims at,
  *                       when it aims at players or permanents ("target opponent
@@ -1548,6 +1550,99 @@ public class PythonPlayerController extends PlayerControllerAi {
             System.err.println("[bridge] Python's attack broke an attack rule; Forge AI attacks instead.");
             combat.clearAttackers();
             super.declareAttackers(attacker, combat);
+        }
+    }
+
+    // ------------------------------------------------------------------
+    // 1b. Blocking: Forge's AI blocks first (the hint, and the fallback);
+    //     Python may answer its own blocks (handover step 3, Adam 2026-12-21).
+    // ------------------------------------------------------------------
+
+    @Override
+    public void declareBlockers(Player defender, Combat combat) {
+        super.declareBlockers(defender, combat);
+        if (defender != getPlayer()) {
+            return;
+        }
+        List<Card> attackers = new ArrayList<>();
+        for (Card a : combat.getAttackers()) {
+            if (combat.getDefenderPlayerByAttacker(a) == defender) {
+                attackers.add(a);
+            }
+        }
+        List<Card> blockers = new ArrayList<>();
+        CardCollection forgeBlockers = combat.getAllBlockers();
+        for (Card b : defender.getCreaturesInPlay()) {
+            if (CombatUtil.canBlock(b) || forgeBlockers.contains(b)) {
+                blockers.add(b);
+            }
+        }
+        if (attackers.isEmpty() || blockers.isEmpty()) {
+            return;
+        }
+        // Forge's blocks: kept to send as the hint and to put back if
+        // Python's blocks break a rule (menace, "must be blocked"...).
+        List<Card[]> forgeBlocks = new ArrayList<>();
+        JsonArray attackersJson = new JsonArray();
+        for (Card a : attackers) {
+            JsonObject aj = StateSnapshot.card(a);
+            JsonArray can = new JsonArray();
+            for (Card b : blockers) {
+                if (CombatUtil.canBlock(a, b)) {
+                    can.add(b.getId());
+                }
+            }
+            JsonArray forgeIds = new JsonArray();
+            for (Card b : combat.getBlockers(a)) {
+                if (b.getController() == defender) {
+                    forgeIds.add(b.getId());
+                    forgeBlocks.add(new Card[] {a, b});
+                }
+            }
+            aj.add("can_block", can);
+            aj.add("forge_blockers", forgeIds);
+            attackersJson.add(aj);
+        }
+        JsonArray blockersJson = new JsonArray();
+        for (Card b : blockers) {
+            blockersJson.add(StateSnapshot.card(b));
+        }
+        JsonObject extra = new JsonObject();
+        extra.add("attackers", attackersJson);
+        extra.add("blockers", blockersJson);
+        JsonElement choice = ask("block", extra).get("choice");
+        if (isNull(choice) || !choice.isJsonObject()) {
+            return; // keep Forge's blocks
+        }
+        Map<Integer, Card> byId = new HashMap<>();
+        for (Card c : attackers) byId.put(c.getId(), c);
+        for (Card c : blockers) byId.put(c.getId(), c);
+        clearMyBlocks(defender, combat);
+        // choice looks like {"<blocker id>": <attacker id>, ...}
+        for (Map.Entry<String, JsonElement> e : choice.getAsJsonObject().entrySet()) {
+            Card b = byId.get(Integer.parseInt(e.getKey()));
+            Card a = byId.get(e.getValue().getAsInt());
+            if (a == null || b == null || !attackers.contains(a) || !blockers.contains(b)
+                    || combat.getAllBlockers().contains(b) || !CombatUtil.canBlock(a, b, combat)) {
+                System.err.println("[bridge] Ignoring illegal block " + e.getKey() + " -> " + e.getValue());
+                continue;
+            }
+            combat.addBlocker(a, b);
+        }
+        if (CombatUtil.validateBlocks(combat, defender) != null) {
+            System.err.println("[bridge] Python's blocks broke a block rule; Forge's blocks instead.");
+            clearMyBlocks(defender, combat);
+            for (Card[] ab : forgeBlocks) {
+                combat.addBlocker(ab[0], ab[1]);
+            }
+        }
+    }
+
+    private static void clearMyBlocks(Player defender, Combat combat) {
+        for (Card b : new ArrayList<>(combat.getAllBlockers())) {
+            if (b.getController() == defender) {
+                combat.undoBlockingAssignment(b);
+            }
         }
     }
 

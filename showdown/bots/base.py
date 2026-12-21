@@ -84,6 +84,17 @@ class Bot:
         """
         return None
 
+    def declare_blockers(self, decision: Decision) -> dict[str, int] | None:
+        """Creatures attack me: which of mine block which? Return
+        {"<blocker id>": attacker id}, or None to keep Forge's blocks.
+
+        decision["attackers"]: creatures attacking me, each with "can_block"
+        (ids of my creatures that may block it) and "forge_blockers" (ids
+        Forge's AI blocks it with).
+        decision["blockers"]: my creatures that can block.
+        """
+        return None
+
     def choose_sacrifice(self, decision: Decision) -> int | None:
         """A play you chose costs a sacrifice ("Sacrifice a creature: ..."):
         which one goes? Return a candidate "index", or None for Forge's pick.
