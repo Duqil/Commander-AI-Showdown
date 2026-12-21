@@ -25,9 +25,9 @@ import bisect
 import os
 import random
 
-from showdown.bots.base import Bot, Decision
+from showdown.bots.base import Bot, Decision, wants_to_give
 from showdown.bots.simple_bot import own_graveyard_pick
-from showdown.boys import modes, critic, discard, explain, features, profile, sacrifice, scry, threat
+from showdown.boys import modes, critic, discard, explain, features, may, profile, sacrifice, scry, threat
 from showdown.boys.brain import Step
 from showdown.boys.reward import (BROKE_A_DEAL, DAMAGE_TAKEN, GOOD_ANSWER, GOOD_ANSWER_MIN, OFFER_DECLINED, OFFER_MADE, PARTNER_BROKE_MY_DEAL,
                                   attack_bonus, creature_value, damage_weight, game_reward,
@@ -46,6 +46,7 @@ MULTI_TARGET = "multi_target"  # forge_hint_dropout key for "pick several target
 SACRIFICE = "sacrifice"  # forge_hint_dropout key for "which creature to sacrifice" (handover step 4, costs)
 SCRY = "scry"  # forge_hint_dropout key for "keep on top or bottom" (handover step 5, scry first)
 DISCARD = "discard"  # forge_hint_dropout key for "which card from my hand to discard" (handover step 4)
+MAY = "may"  # forge_hint_dropout key for "you may ..." optional triggers (handover step 5)
 
 
 LOOP_GUARD = 40  # the same ability more often than this in one turn: pass (choose_play)
@@ -449,6 +450,20 @@ class BoyBot(Bot):
                                 [f"discard {c.get('name', '?')}" for c in cands])
             chosen.append(cands.pop(picked)["index"])
         return chosen
+    def confirm_trigger(self, decision: Decision) -> bool | None:
+        """An optional ("you may ...") trigger of mine: yes or no (Forge
+        handover step 5, "may" choices: Adam, 2026-12-21), with Forge's
+        answer as a hint (boys/may.py). A gift I owe always comes first.
+        Only a Boy whose brain has a "may" share in forge_hint_dropout
+        decides; without it Forge keeps deciding."""
+        gift = wants_to_give(decision)
+        if gift is not None:
+            return gift
+        self._observe(decision["state"])
+        if MAY not in self.brain.forge_hint_dropout:
+            return None
+        name = (decision.get("source") or {}).get("name", "?")
+        return self._pick(MAY, may.may_options(decision), [f"use {name}", f"skip {name}"]) == 0
 
     def choose_card(self, decision: Decision) -> int | None:
         self._observe(decision["state"])

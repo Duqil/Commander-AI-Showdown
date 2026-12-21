@@ -121,6 +121,13 @@ LABELS = {
     "discard_commander": "my commander",
     "discard_graveyard_wanted": "my deck wants it in the graveyard",
     "discard_commander_graveyard_deck": "my commander, and my deck brings things back",
+    "may_yes": "use it",
+    "may_no": "skip it",
+    "may_has_cost": "it costs something",
+    "may_draw": "it draws cards",
+    "may_lose_life": "I lose life",
+    "may_mill_me": "it mills my own cards",
+    "may_life_swap_gain": "swapping life helps me",
     "scry_keep": "keep it on top",
     "scry_bottom": "to the bottom",
     "scry_land": "a land (either face)",
@@ -207,7 +214,7 @@ def explain(brain, kind: str, options: list[dict], picked: int, probs: list[floa
 
 KIND_WORDS = {"play": "Plays", "attack": "Attacks", "target": "Targets", "mode": "Chooses mode",
               "mulligan": "Mulligan", "pick_card": "Picks", "keyword_cost": "Extra cost", "sacrifice": "Sacrifices",
-              "scry": "Scry", "discard": "Discard"}
+              "scry": "Scry", "discard": "Discard", "may": "May"}
 
 
 def strength(v: float) -> str:
