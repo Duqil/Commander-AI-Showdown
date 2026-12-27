@@ -31,7 +31,7 @@ from showdown.boys import block, modes, critic, discard, explain, features, may,
 from showdown.boys.brain import Step
 from showdown.boys.reward import (BROKE_A_DEAL, DAMAGE_TAKEN, GOOD_ANSWER, GOOD_ANSWER_MIN, OFFER_DECLINED, OFFER_MADE, PARTNER_BROKE_MY_DEAL,
                                   attack_bonus, creature_value, damage_weight, game_reward,
-                                  mulligan_bonus, turn_bonus)
+                                  gang_with_leader_cost, mulligan_bonus, turn_bonus)
 from showdown.boys.storage import load_brain, save_brain
 
 HAND_LIMIT = 7  # maximum hand size at the end of your turn
@@ -92,6 +92,15 @@ def short(text: str, n: int = 40) -> str:
     return text if len(text) <= n else text[:n - 1] + "…"
 
 
+def _with_leader_cost(state: dict, partner: str | None) -> float:
+    """Reward cost of a gang-up with ``partner``: something only if they lead the
+    table (not me), more the further ahead (reward.py, "Teaming up with the leader")."""
+    top, lead = threat.table_lead(state)
+    if partner is None or partner != top or top == state.get("you"):
+        return 0.0
+    return gang_with_leader_cost(lead)
+
+
 class BoyBot(Bot):
     def __init__(self, boy_name: str, learn: bool = True, explore: bool = True,
                  seed: int | None = None) -> None:
@@ -117,6 +126,7 @@ class BoyBot(Bot):
         self.lost: dict[int, dict[int, float]] = {}              # turn -> {my creature id: value} that died
         self.attacked: dict[int, set[int]] = {}                  # turn -> ids of my creatures that attacked
         self.hit_weights: dict[int, dict[str, float]] = {}       # turn -> damage weight per opponent
+        self.gang_leader: dict[int, str] = {}                    # turn -> table leader I had a gang-up against
         # Damage I take (reward.py, "Damage you take"): my own turns so far, and
         # {my own turn: life I lost on other players' turns after it, until my next turn}.
         self.my_turns: list[int] = []
@@ -620,6 +630,9 @@ class BoyBot(Bot):
         self.hit_weights[state.get("turn", 0)] = {
             p["name"]: damage_weight(threat.threat_rank(state, p["name"]))
             for p in state.get("players", []) if p["name"] != state.get("you") and not p.get("lost")}
+        top, _ = threat.table_lead(state)
+        if top is not None and top != state.get("you") and top in decision.get("deals", {}).get("gang_targets", []):
+            self.gang_leader[state.get("turn", 0)] = top  # hits on them pay a bit extra (reward.GANG_HIT_LEADER)
         return attacks
 
     # --- deals -------------------------------------------------------------------------
@@ -640,6 +653,8 @@ class BoyBot(Bot):
         mine = [i for i, o in enumerate(offers) if o["type"] == kind]
         offer = offers[mine[self._pick("offer", [feats[i] for i in mine])]]
         whether.deal_bonus += OFFER_MADE  # asking isn't free (reward.py, "Politics")
+        if offer["type"] == "gang_up":
+            self.steps[-1].deal_bonus += _with_leader_cost(view["state"], offer["to"])
         self.offer_steps = [whether, which_kind, self.steps[-1]]
         return offer
 
@@ -654,6 +669,8 @@ class BoyBot(Bot):
 
     def answer_deal(self, view: Decision) -> bool:
         accept = self._pick("answer", features.answer_options(view)) == 0  # option 0 = accept
+        if accept and view["offer"].get("kind") == "gang_up":
+            self.steps[-1].deal_bonus += _with_leader_cost(view["state"], view["offer"].get("a"))
         if accept and "id" in view.get("offer", {}):
             self.accepted[view["offer"]["id"]] = self.steps[-1]  # remembered for deal_broken
         return accept
@@ -698,13 +715,15 @@ class BoyBot(Bot):
         if step.attacker not in self.attacked.get(step.turn, set()):
             return 0.0  # stayed home: nothing gained, nothing lost
         weights = self.hit_weights.get(step.turn, {})
-        damage, hit = 0.0, set()
+        damage, hit, leader_damage = 0.0, set(), 0.0
         for (turn, cid, target), n in self.combat_hits.items():
             if turn == step.turn and cid == step.attacker:
                 damage += n * weights.get(target, 1.0)
                 hit.add(target)
+                if target == self.gang_leader.get(turn):
+                    leader_damage += n
         knockouts = len(hit & self.knocked_out.get(step.turn, set()))
-        return attack_bonus(damage, knockouts, self.lost.get(step.turn, {}).get(step.attacker, 0.0))
+        return attack_bonus(damage, knockouts, self.lost.get(step.turn, {}).get(step.attacker, 0.0), leader_damage)
 
     def game_over(self, result: dict, player: str) -> None:
         players = result.get("players", [])
@@ -757,5 +776,6 @@ class BoyBot(Bot):
         self.offer_steps = []
         self.offered = {}
         self.combat_hits, self.knocked_out, self.lost, self.attacked, self.hit_weights = {}, {}, {}, {}, {}
+        self.gang_leader = {}
         self.my_turns, self.taken, self.answers = [], {}, {}
         self.activations, self.no_change, self.last_activation, self.activation_turn = {}, {}, None, -1

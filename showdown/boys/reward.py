@@ -76,7 +76,9 @@ points of damage taken cost, so casting anything on another player's turn
 had been learned as mostly bad (Prime-c43). Nothing here knows card
 names: the gain is Forge's board score with and without the play.
 
-Politics (deals) have their own small penalties, see "Politics" below.
+Politics (deals) have their own small penalties, see "Politics" below, and
+teaming up with the table's leader costs something, see "Teaming up with the
+leader".
 
 This is a good place to experiment. Ideas for later:
   * a bonus for keeping a deal,
@@ -165,6 +167,46 @@ OFFER_MADE = -0.02
 OFFER_DECLINED = -0.05
 
 
+# --- Teaming up with the leader ---------------------------------------------------
+#
+# Adam (2026-12-27): a gang-up WITH the player who leads the table isn't
+# interesting to watch (it just helps the leader win), so steer away from it.
+# A starting dislike alone wasn't enough: the "kingmaking" dislikes in
+# brain.py are only where a Boy starts, and Prime learned his way back to
+# teaming up with the leader twice (gang_to_is_leader went from -0.3 in
+# Prime-c50 to +2.4 in Prime-c61). Nothing in the rewards pushed back.
+#
+# So these are lasting rewards, paid in every game, not starting weights:
+#
+#   GANG_WITH_LEADER       goes to the "which deal" choice when a Boy offers a
+#   GANG_WITH_LEADER_LEAD  gang-up to the table's leader, and to the "accept"
+#                          choice when he says yes to the leader's gang-up.
+#                          The cost is GANG_WITH_LEADER, plus
+#                          GANG_WITH_LEADER_LEAD times the leader's lead
+#                          (threat.table_lead: 0 when close at the top, 1 when
+#                          their threat is twice the next player's). So -0.05
+#                          when it's close, up to -0.2 for a runaway leader:
+#                          about what 10-20 points of damage earn. Still not a
+#                          ban: a gang-up with the leader that wins the game
+#                          can still be worth it.
+#   GANG_HIT_LEADER        per point of combat damage a Boy's creature deals to
+#                          the table's leader while he has a gang-up AGAINST
+#                          them (on top of the usual damage reward). Keeping the
+#                          promise against the leader pays a bit extra.
+#
+# Set all three to 0.0 to switch this off. Where they're applied:
+# BoyBot.offer_deal, BoyBot.answer_deal and BoyBot._attack_bonus in
+# showdown/bots/boy_bot.py.
+GANG_WITH_LEADER = -0.05
+GANG_WITH_LEADER_LEAD = -0.15
+GANG_HIT_LEADER = 0.005
+
+
+def gang_with_leader_cost(lead: float) -> float:
+    """Cost of one gang-up offered to, or accepted from, the table's leader."""
+    return GANG_WITH_LEADER + GANG_WITH_LEADER_LEAD * lead
+
+
 # A creature's value is about 1 (a token) to 7 (a big spell): a 3-mana creature
 # that dies costs about as much as 4-5 points of damage to an average opponent earn.
 CREATURE_LOST = -0.015
@@ -188,6 +230,9 @@ def turn_bonus(damage: int, knockouts: int, drawn: int = 0, discarded: int = 0,
             + CREATURE_LOST * lost_value)
 
 
-def attack_bonus(damage: float, knockouts: int, lost_value: float) -> float:
-    """Bonus for one attack choice: what that creature did, and whether it died."""
-    return DAMAGE * damage + KNOCKOUT * knockouts + CREATURE_LOST * lost_value
+def attack_bonus(damage: float, knockouts: int, lost_value: float, leader_damage: float = 0.0) -> float:
+    """Bonus for one attack choice: what that creature did, and whether it died.
+
+    ``leader_damage``: the part of its damage that went to the table's leader
+    while I had a gang-up against them (GANG_HIT_LEADER, raw points)."""
+    return DAMAGE * damage + KNOCKOUT * knockouts + CREATURE_LOST * lost_value + GANG_HIT_LEADER * leader_damage

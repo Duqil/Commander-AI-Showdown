@@ -353,3 +353,24 @@ should team up too (at least a 2v2).**
   `type_gang_vs_kingmaker` (+1.0 each). It also counts as a reason to offer
   (no `offer_no_reason`).
 - All of these are learnable starting likings, not bans.
+
+### A lasting cost, not just a starting dislike (2026-12-27)
+
+Starting likings wear off. Prime learned his way back to teaming up with
+the leader twice: by Prime-c61 "offer a gang-up to the leader" was +2.35
+(from -0.34 in c50) and the far-ahead dislike had worn down from -4 to -2,
+because nothing in his rewards pushed back. Now something does, in every
+game (`showdown/boys/reward.py`, "Teaming up with the leader"):
+
+| Reward | Goes to | Why |
+|---|---|---|
+| `GANG_WITH_LEADER` (-0.05) + `GANG_WITH_LEADER_LEAD` (-0.15) x lead | the "which deal" choice of a gang-up offered to the table's leader, and the "accept" of a gang-up the leader offered | -0.05 when it's close at the top, up to -0.2 for a runaway leader |
+| `GANG_HIT_LEADER` (+0.005 per point) | an attack choice whose creature hit the leader while I had a gang-up against them | keeping the promise against the leader pays a bit extra |
+
+"The leader" is `threat.table_lead`'s top player, and never me: when I lead,
+a gang-up with the next player isn't kingmaking. Still not a ban: a gang-up
+with the leader that wins the game can be worth more than its cost.
+
+`scripts/reset_leader_gangups.py` puts the leader-related gang-up weights
+back at their starting values once (dry run first, `--apply` to write, with
+a backup), so the old habit doesn't have to be unlearned first.
