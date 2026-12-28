@@ -63,6 +63,18 @@ def mana_next_turn(player: dict) -> int:
     return sources + int(lands_in_hand)
 
 
+_X = re.compile(r"\{X\}", re.I)
+
+
+def least_useful_cost(card: dict) -> int:
+    """The least mana that makes this spell do something: its mana value,
+    plus 1 for each {X} in its cost. An X spell cast with X=0 does nothing
+    (Termagant Swarm {X}{G} makes no tokens), so it isn't a 1-mana play
+    (Adam's replay notes, 2026-12-28: Swarmlord kept its tapped land in hand
+    because Termagant Swarm made every turn look busy)."""
+    return card.get("cmc", 0) + len(_X.findall(card.get("cost") or ""))
+
+
 def spells_in_hand(player: dict) -> list[dict]:
     return [c for c in player.get("hand", []) if not colors.is_land(c) and c.get("cmc") is not None]
 
@@ -293,9 +305,10 @@ def land_fit(land: dict, player: dict) -> dict[str, float]:
     # The extra mana is useful before my next turn if a spell needs exactly
     # one more, or if I could cast a spell now and still keep an instant up
     # for the other players' turns only with that extra mana.
-    needs_one_more = any(c.get("cmc", 0) == now + 1 for c in castable) or any(
+    # X spells count with X=1 at least (least_useful_cost).
+    needs_one_more = any(least_useful_cost(c) == now + 1 for c in castable) or any(
         is_instant_speed(i) and s.get("id") != i.get("id") and not is_instant_speed(s)
-        and s.get("cmc", 0) <= now < s.get("cmc", 0) + i.get("cmc", 0) <= now + 1
+        and least_useful_cost(s) <= now < least_useful_cost(s) + least_useful_cost(i) <= now + 1
         for i in castable for s in castable)
     tapped = slow_land(land)
     tapland_in_hand = any(colors.is_land(c) and slow_land(c) and c.get("id") != land.get("id")
@@ -342,9 +355,10 @@ def can_pay(card: dict, sources: list[set[str]], amount: int) -> bool:
 
 def castable_now(player: dict, sources: list[set[str]]) -> list[dict]:
     """Spells in my hand and commanders in the command zone that these
-    sources could pay for (discounts included, X spells at X=0)."""
+    sources could pay for (discounts included, X spells with X=1: at X=0
+    they would do nothing)."""
     return [c for c in spells_in_hand(player) + commanders_waiting(player)
-            if can_pay(c, sources, discounts.cost(c, player))]
+            if can_pay(c, sources, discounts.cost(c, player) + least_useful_cost(c) - c.get("cmc", 0))]
 
 
 def land_unlocks(land: dict, player: dict) -> dict[str, float]:
@@ -374,4 +388,55 @@ def land_unlocks(land: dict, player: dict) -> dict[str, float]:
     feats = {"land_unlocks_play": min(len(after), 3) / 3}
     if any(c.get("commander") for c in after):
         feats["land_unlocks_commander"] = 1.0
+    return feats
+
+
+# "Search your library for a basic Forest, Island, or Mountain card" (Bountiful
+# Landscape), "... for a basic land card" (Evolving Wilds, Myriad Landscape).
+_SEARCH = re.compile(r"search your library for (.*?)\bcards?\b", re.I)
+BASIC_TYPES = {"Plains": "W", "Island": "U", "Swamp": "B", "Mountain": "R", "Forest": "G"}
+
+
+def fetch_colors(option: dict, player: dict) -> set[str]:
+    """Colors a land's "sacrifice it: search for a land" ability could bring
+    (empty if it isn't such an ability). Named basic types give their colors;
+    "a basic land card" can be any color of my deck."""
+    card = option.get("card", {})
+    if not option.get("is_ability") or not colors.is_land(card):
+        return set()
+    text = option.get("description", "") or ""
+    if not _SEARCH.search(text):
+        text = card.get("oracle", "") or ""
+    m = _SEARCH.search(text)
+    if not m or not ("land" in m.group(1).lower() or any(t in m.group(1) for t in BASIC_TYPES)):
+        return set()
+    named = {c for t, c in BASIC_TYPES.items() if t in m.group(1)}
+    return named or colors.identity(player) or set(colors.COLORS)
+
+
+def fetch_features(option: dict, player: dict) -> dict[str, float]:
+    """Cracking a fetch land: does it bring a color I'm missing?
+
+    The Riku replay (Adam's notes, 2026-12-28): Riku kept Bountiful Landscape
+    as a colorless land all game while his deck, commander included, needed
+    red. Prime knew "this land drop makes a new color" (land_new_color) but
+    nothing about fetch abilities, and has learned to dislike land abilities
+    in general.
+
+    fetch_new_color: the fetch can bring a color my cards need and I can't
+      make yet.
+    fetch_unlocks_commander: one of those colors is in my waiting
+      commander's cost.
+
+    Learnable starting likes (brain.py), not rules.
+    """
+    can = fetch_colors(option, player)
+    if not can:
+        return {}
+    new = can & colors.missing(player)
+    if not new:
+        return {}
+    feats = {"fetch_new_color": 1.0}
+    if any(pip & new for c in commanders_waiting(player) for pip in colors.pips(c.get("cost"))):
+        feats["fetch_unlocks_commander"] = 1.0
     return feats

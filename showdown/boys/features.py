@@ -254,6 +254,8 @@ def play_options(decision: Decision) -> list[Features]:
             **(mana.land_fit(card, threat.me(state)) if is_land else {}),
             # This land lets me cast something this turn I couldn't before (colors and amount).
             **(mana.land_unlocks(card, threat.me(state)) if is_land else {}),
+            # A fetch land's ability that brings a color I'm missing (Riku, 2026-12-28).
+            **(mana.fetch_features(option, threat.me(state)) if is_ability else {}),
             # A bounce land that would push my hand over 7 (a discard) when another land would do.
             "land_bounce_full_hand": _flag(is_land and colors.returns_a_land(card) and full_hand_bounce(threat.me(state), decision["options"])),
             # Removal: ward I can't pay, instant removal with no rush, keeping mana up, wipes (removal.py).
