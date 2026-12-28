@@ -185,6 +185,9 @@ DEFAULT_WEIGHTS = {"simple_prior": 2.0, "attack_zero_power": -3.0, "forge_sugges
                    # and a mild pull to stay home when blocking could keep me alive.
                    "attack_tax": -0.5, "home_blocks_save_me": 0.8, "spell_eats_attack_tax": -0.3,
                    "tapland_on_quiet_turn": 0.6, "untapped_land_on_quiet_turn": -0.3,
+                   # Crack a fetch land late, at the end step before my turn (features.
+                   # fetch_timing_features, Adam 2026-12-28). Learnable.
+                   "fetch_can_wait": -1.0, "what_if_gain_can_wait": 0.0,
                    "gang_against_runaway": 2.0, "accept_against_runaway": 2.0,
                    # Deals v3 (2026-11-18): who gains more from a deal (threat.deal_gains).
                    # My gain starts liked, the partner's (weighted by their threat) disliked.
