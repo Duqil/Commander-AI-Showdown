@@ -113,6 +113,17 @@ def missing(player: dict) -> set[str]:
     return {c for c, n in needs(player).items() if n > 0 and c not in have}
 
 
+def with_hand_lands(player: dict) -> dict:
+    """The player as if the lands in hand were already on the battlefield
+    (they come with the next land drops): for judging which color a fetched
+    or searched land should bring."""
+    lands = [c for c in player.get("hand", []) if is_land(c)]
+    if not lands:
+        return player
+    return dict(player, battlefield=list(player.get("battlefield", [])) + lands,
+                hand=[c for c in player.get("hand", []) if not is_land(c)])
+
+
 def castable_by(card: dict, colors: set[str]) -> bool:
     """Could these colors pay every colored symbol of this card (ignoring amounts)?"""
     return all(pip & colors for pip in pips(card.get("cost")))

@@ -254,6 +254,8 @@ def play_options(decision: Decision) -> list[Features]:
             **(mana.land_fit(card, threat.me(state)) if is_land else {}),
             # This land lets me cast something this turn I couldn't before (colors and amount).
             **(mana.land_unlocks(card, threat.me(state)) if is_land else {}),
+            # A fetch land's ability that brings a color I'm missing (Riku, 2026-12-28).
+            **(mana.fetch_features(option, threat.me(state)) if is_ability else {}),
             # A bounce land that would push my hand over 7 (a discard) when another land would do.
             "land_bounce_full_hand": _flag(is_land and colors.returns_a_land(card) and full_hand_bounce(threat.me(state), decision["options"])),
             # Removal: ward I can't pay, instant removal with no rush, keeping mana up, wipes (removal.py).
@@ -864,6 +866,8 @@ def pick_options(decision: Decision, picked_before: list[dict] | None = None) ->
         me = dict(me, battlefield=list(me.get("battlefield", [])) + list(picked_before))
     missing = colors.missing(me)
     have = colors.available(me)
+    coming = colors.with_hand_lands(me)
+    coming_missing = colors.missing(coming)
     # Colors I can make now or with the lands already in my hand.
     reachable = have | set().union(*(colors.produces(c) for c in me.get("hand", []) if colors.is_land(c)), set())
     my_lands = sum(colors.is_land(c) for c in me.get("battlefield", []) + me.get("hand", []))
@@ -883,9 +887,13 @@ def pick_options(decision: Decision, picked_before: list[dict] | None = None) ->
             "pick_land_when_short": short_on_lands if land else 0.0,
         }
         if land:
-            f["pick_land_new_color"] = _flag(bool(makes & missing))          # a color I need and lack
+            # Colors are judged with the lands in my hand counted as mine:
+            # they arrive with my next land drops. Riku fetched two Islands
+            # while holding one, and red was the color nothing could make
+            # (Adam's replay notes, 2026-12-28).
+            f["pick_land_new_color"] = _flag(bool(makes & coming_missing))   # a color I need and lack
             f["pick_land_only_old_colors"] = _flag(bool(makes) and makes <= have)
-            f["pick_land_color_value"] = min(colors.land_value(cand, me), 4) / 4
+            f["pick_land_color_value"] = min(colors.land_value(cand, coming), 4) / 4
         else:
             f["pick_castable"] = _flag(colors.castable_by(cand, reachable))  # I have its colors
             f["pick_cmc"] = cand.get("cmc", 0) / 7

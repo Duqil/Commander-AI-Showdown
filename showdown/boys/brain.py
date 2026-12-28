@@ -167,6 +167,9 @@ DEFAULT_WEIGHTS = {"simple_prior": 2.0, "attack_zero_power": -3.0, "forge_sugges
                    # Land drops and discounts (Adam 2026-12-08): a land that lets me
                    # cast more this turn, and casting what makes a spell cheaper first.
                    "land_unlocks_play": 1.5, "land_unlocks_commander": 0.5,
+                   # Cracking a fetch land for a color I'm missing (mana.fetch_features,
+                   # Adam's replay notes 2026-12-28). Learnable.
+                   "fetch_new_color": 2.0, "fetch_unlocks_commander": 1.0,
                    "spell_discounted": 0.5, "discount_enabler_first_fits": 0.5,
                    "discount_waits_for_enabler": -0.5,
                    "tapland_costs_a_play": -1.0,
