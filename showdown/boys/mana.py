@@ -169,6 +169,30 @@ def nothing_to_hold_on_pass(player: dict, options: list[dict], my_main: bool) ->
     return {"pass_with_nothing_to_hold": 1.0}
 
 
+MAX_HAND = 7
+_NO_MAX_HAND = re.compile(r"\byou have no maximum hand size\b", re.IGNORECASE)
+
+
+def discard_on_pass(player: dict, options: list[dict], phase: str, my_main: bool) -> dict[str, float]:
+    """Passing my second main phase with more than 7 cards in hand while I could
+    still play one: the extra cards get discarded at the end of my turn.
+    Value: cards that would go, up to 3.
+
+    Why (Adam 2026-12-28, Anhelo replay): Prime passed with 8 cards and a castable
+    creature, then discarded one. The reward already counts discards (DISCARDED),
+    but it lands on every choice of that turn, and nothing at the pass itself said
+    "this pass costs a card". Learnable start, not a ban."""
+    if not my_main or phase != "MAIN2":
+        return {}
+    hand = player.get("hand", [])
+    extra = len(hand) - MAX_HAND
+    if extra <= 0 or any(_NO_MAX_HAND.search(c.get("oracle", "") or "") for c in player.get("battlefield", [])):
+        return {}
+    if not any(o.get("is_spell") or o.get("is_land") for o in options):
+        return {}   # nothing I could play from my hand: the discard can't be helped
+    return {"pass_will_discard": float(min(extra, 3))}
+
+
 def castable_engines(player: dict, exclude_id=None) -> list[tuple[dict, int]]:
     """Engines I could cast: spells in my hand, and my commanders waiting in
     the command zone (with the commander tax added). (card, mana I'd pay)."""

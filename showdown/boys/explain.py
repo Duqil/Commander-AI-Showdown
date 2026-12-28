@@ -69,6 +69,7 @@ LABELS = {
     "trick_my_unblocked": "a pump for my unblocked attacker",
     "pass_keeping_instant_mana": "keeping mana for an instant",
     "pass_with_nothing_to_hold": "passing with nothing to hold mana for",
+    "pass_will_discard": "passing means discarding at end of turn",
     "instant_speed_spell": "an instant-speed spell",
     "instant_removal_no_rush": "removal that could wait",
     "taps_out_holding_counter_ahead": "tapping out while ahead, holding a counter",

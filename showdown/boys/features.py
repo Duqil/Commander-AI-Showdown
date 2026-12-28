@@ -291,6 +291,8 @@ def play_options(decision: Decision) -> list[Features]:
         **mana.keep_up_on_pass(threat.me(state), state["phase"], when["my_main"]),
         # Passing my main phase with nothing to keep mana for (Adam 2026-12-28).
         **mana.nothing_to_hold_on_pass(threat.me(state), decision["options"], when["my_main"]),
+        # Passing my last main phase with 8+ cards: the extra get discarded (Adam 2026-12-28).
+        **mana.discard_on_pass(threat.me(state), decision["options"], state["phase"], when["my_main"]),
     })
     return result
 
