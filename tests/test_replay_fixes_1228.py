@@ -1,5 +1,6 @@
 """Fixes from Adam's replay notes (2026-12-28, Terra/Anhelo/Swarmlord/Riku):
-X spells don't count as castable at X=0 when judging a tapped land, and
+X spells don't count as castable at X=0 when judging a tapped land, unless
+the cast sets off a "whenever you cast" card of mine (Kuja's Wizards), and
 cracking a fetch land for a missing color is an input. No Forge needed."""
 
 from __future__ import annotations
@@ -17,8 +18,20 @@ BIG = {"id": 4, "name": "Big", "type": "Creature", "cmc": 5, "cost": "{4}{G}", "
 
 class XSpells(unittest.TestCase):
     def test_least_useful_cost(self):
-        self.assertEqual(mana.least_useful_cost(SWARM), 2)
-        self.assertEqual(mana.least_useful_cost(BIG), 5)
+        me = {"name": "S", "battlefield": [], "hand": [], "command": []}
+        self.assertEqual(mana.least_useful_cost(SWARM, me), 2)
+        self.assertEqual(mana.least_useful_cost(BIG, me), 5)
+
+    def test_x_zero_counts_when_the_cast_triggers_something(self):
+        # Kuja's Wizards: "whenever you cast a noncreature spell" burns everyone (Adam, 2026-12-28).
+        wizard = {"id": 7, "name": "Wizard", "type": "Token Creature - Wizard", "cmc": 0,
+                  "oracle": "Whenever you cast a noncreature spell, this creature deals 1 damage to each opponent."}
+        me = {"name": "S", "battlefield": [wizard], "hand": [FALLS, FOREST, SWARM], "command": []}
+        self.assertEqual(mana.least_useful_cost(SWARM, me), 1)
+        self.assertEqual(mana.land_fit(FALLS, me), {"tapland_costs_a_play": 1.0})
+        # A creature spell doesn't set off a noncreature trigger.
+        x_creature = dict(SWARM, type="Creature")
+        self.assertEqual(mana.least_useful_cost(x_creature, me), 2)
 
     def test_x_spell_at_zero_is_not_a_play(self):
         me = {"name": "S", "battlefield": [], "hand": [FALLS, FOREST, SWARM, BIG], "command": []}
@@ -77,3 +90,19 @@ class FetchNewColor(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class HandLandsCount(unittest.TestCase):
+    """Riku fetched Islands while holding one; red was the missing color (2026-12-28)."""
+
+    def test_pick_prefers_the_color_my_hand_lands_dont_cover(self):
+        island_in_hand = {"id": 40, "name": "Island", "type": "Basic Land - Island", "cmc": 0,
+                          "produces": "U", "oracle": ""}
+        blue = {"id": 41, "name": "Blue", "type": "Creature", "cmc": 5, "cost": "{4}{U}{U}{U}", "oracle": ""}
+        state = riku([dict(FOREST, id=20)])
+        state["players"][0]["hand"] = [island_in_hand, blue]
+        cands = [{"id": 50, "index": 0, "name": "Island", "type": "Basic Land - Island", "cmc": 0, "produces": "U", "oracle": ""},
+                 {"id": 51, "index": 1, "name": "Mountain", "type": "Basic Land - Mountain", "cmc": 0, "produces": "R", "oracle": ""}]
+        feats = features.pick_options({"state": state, "candidates": cands, "suggested": -1, "source": {"id": 99}})
+        self.assertEqual(feats[0].get("pick_land_new_color"), 0.0)
+        self.assertEqual(feats[1].get("pick_land_new_color"), 1.0)

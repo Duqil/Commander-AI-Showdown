@@ -20,7 +20,7 @@ from __future__ import annotations
 
 import re
 
-from showdown.boys import colors, commander, discounts, timing
+from showdown.boys import cast_value, colors, commander, discounts, timing
 
 _ENTERS_TAPPED = re.compile(r"enters( the battlefield)? tapped", re.I)
 _MAKES_MANA = re.compile(r"\{t\}[^.:]*: add", re.I)
@@ -66,13 +66,28 @@ def mana_next_turn(player: dict) -> int:
 _X = re.compile(r"\{X\}", re.I)
 
 
-def least_useful_cost(card: dict) -> int:
-    """The least mana that makes this spell do something: its mana value,
-    plus 1 for each {X} in its cost. An X spell cast with X=0 does nothing
-    (Termagant Swarm {X}{G} makes no tokens), so it isn't a 1-mana play
-    (Adam's replay notes, 2026-12-28: Swarmlord kept its tapped land in hand
-    because Termagant Swarm made every turn look busy)."""
-    return card.get("cmc", 0) + len(_X.findall(card.get("cost") or ""))
+def least_useful_cost(card: dict, player: dict) -> int:
+    """The least mana that makes this spell worth casting: its mana value,
+    plus 1 for each {X} in its cost when X=0 would do nothing.
+
+    Swarmlord kept its tapped land in hand because Termagant Swarm {X}{G}
+    "needed one more mana" every turn, while at X=0 it makes no tokens
+    (Adam's replay notes, 2026-12-28). But X=0 is a real play when the cast
+    itself sets something off: a "whenever you cast" card of mine (Kuja's
+    Wizards burn everyone, Adam 2026-12-28), my commander's included.
+    """
+    xs = len(_X.findall(card.get("cost") or ""))
+    if xs and _cast_sets_off_something(card, player):
+        xs = 0
+    return card.get("cmc", 0) + xs
+
+
+def _cast_sets_off_something(card: dict, player: dict) -> bool:
+    """Would casting this card set off a "whenever you cast ..." trigger of
+    one of my permanents (cast_value.py reads the triggers)?"""
+    state = {"you": player.get("name"), "active_player": player.get("name"), "players": [player]}
+    return any(cast_value.matches(card, which, after, state) for c in player.get("battlefield", [])
+               if c.get("id") != card.get("id") for which, after in cast_value.triggers(c))
 
 
 def spells_in_hand(player: dict) -> list[dict]:
@@ -305,10 +320,11 @@ def land_fit(land: dict, player: dict) -> dict[str, float]:
     # The extra mana is useful before my next turn if a spell needs exactly
     # one more, or if I could cast a spell now and still keep an instant up
     # for the other players' turns only with that extra mana.
-    # X spells count with X=1 at least (least_useful_cost).
-    needs_one_more = any(least_useful_cost(c) == now + 1 for c in castable) or any(
+    # X spells count with X=1 unless X=0 already sets something off (least_useful_cost).
+    cost = {c.get("id"): least_useful_cost(c, player) for c in castable}
+    needs_one_more = any(cost[c.get("id")] == now + 1 for c in castable) or any(
         is_instant_speed(i) and s.get("id") != i.get("id") and not is_instant_speed(s)
-        and least_useful_cost(s) <= now < least_useful_cost(s) + least_useful_cost(i) <= now + 1
+        and cost[s.get("id")] <= now < cost[s.get("id")] + cost[i.get("id")] <= now + 1
         for i in castable for s in castable)
     tapped = slow_land(land)
     tapland_in_hand = any(colors.is_land(c) and slow_land(c) and c.get("id") != land.get("id")
@@ -355,10 +371,10 @@ def can_pay(card: dict, sources: list[set[str]], amount: int) -> bool:
 
 def castable_now(player: dict, sources: list[set[str]]) -> list[dict]:
     """Spells in my hand and commanders in the command zone that these
-    sources could pay for (discounts included, X spells with X=1: at X=0
-    they would do nothing)."""
+    sources could pay for (discounts included, X spells with X=1 unless
+    X=0 already sets something off: least_useful_cost)."""
     return [c for c in spells_in_hand(player) + commanders_waiting(player)
-            if can_pay(c, sources, discounts.cost(c, player) + least_useful_cost(c) - c.get("cmc", 0))]
+            if can_pay(c, sources, discounts.cost(c, player) + least_useful_cost(c, player) - c.get("cmc", 0))]
 
 
 def land_unlocks(land: dict, player: dict) -> dict[str, float]:
@@ -424,7 +440,7 @@ def fetch_features(option: dict, player: dict) -> dict[str, float]:
     in general.
 
     fetch_new_color: the fetch can bring a color my cards need and I can't
-      make yet.
+      make yet, not even with the lands in my hand.
     fetch_unlocks_commander: one of those colors is in my waiting
       commander's cost.
 
@@ -433,7 +449,8 @@ def fetch_features(option: dict, player: dict) -> dict[str, float]:
     can = fetch_colors(option, player)
     if not can:
         return {}
-    new = can & colors.missing(player)
+    # Lands in my hand count as mine: they come with my next land drops.
+    new = can & colors.missing(colors.with_hand_lands(player))
     if not new:
         return {}
     feats = {"fetch_new_color": 1.0}
