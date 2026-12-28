@@ -1292,3 +1292,20 @@ class RunawayGangUpTest(unittest.TestCase):
         builder = TimelineBuilder()
         kinds = [e["kind"] for m in msgs for e in builder.feed(m)]
         self.assertIn("deal_end", kinds)
+
+
+class RunawayBetrayalNudgeTest(unittest.TestCase):
+    def test_nudge_puts_a_runaway_partner_where_a_fresh_boy_starts(self):
+        import importlib.util
+        from pathlib import Path
+        spec = importlib.util.spec_from_file_location(
+            "nudge", Path(__file__).resolve().parent.parent / "scripts" / "fair_start_runaway_betrayal.py")
+        mod = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(mod)
+        brain = {"weights": {"attack": {"attack_breaks_deal": -14.1}, "target": {"hurt_partner": -9.45}}}
+        changes = mod.nudge(brain)
+        self.assertAlmostEqual(brain["weights"]["attack"]["attack_runaway_partner"], 14.1)
+        self.assertAlmostEqual(brain["weights"]["target"]["hurt_runaway_partner"], 7.45)
+        self.assertEqual(brain["weights"]["attack"]["attack_breaks_deal"], -14.1)   # the general dislike stays
+        self.assertEqual(len(changes), 2)
+        self.assertEqual(mod.nudge(brain), [])   # a second run changes nothing

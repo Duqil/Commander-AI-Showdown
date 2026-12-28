@@ -75,6 +75,12 @@ its own inputs, `attack_runaway_partner` and `hurt_runaway_partner` (+1.0 each,
 next to `attack_breaks_deal` / `hurt_partner`), and costs the Boy no
 `BROKE_A_DEAL` in the reward. Both stay learnable; neither is forced.
 
+A Boy that has already learned a strong dislike of breaking deals (Prime: -14)
+would almost never try betraying a runaway partner. Adam said yes (2026-12-28) to
+a one-time nudge: `scripts/fair_start_runaway_betrayal.py` sets the two new
+inputs so that, for a runaway partner only, the Boy starts where a fresh Boy
+starts. Its general dislike stays as learned. Run between rounds, once.
+
 ## When deals happen
 
 At the start of each turn, the active player's bot may offer **one** deal to
