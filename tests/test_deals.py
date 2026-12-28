@@ -1042,3 +1042,96 @@ class KingmakingTest(unittest.TestCase):
                                    "2-B": Accepter()})
         self.assertEqual(book.view_for("4-D", state())["gangs"],
                          [{"members": ["1-A", "2-B"], "against": "3-C"}])
+
+
+class TwoVTwoTest(unittest.TestCase):
+    """A and B gang up on C; D joins C against A: a 2v2 (Adam, 2026-12-28)."""
+
+    def setUp(self):
+        self.book = DealBook(["1-A", "2-B", "3-C", "4-D"])
+        self.book.offer_phase(state(turn=5), {"1-A": Offerer({"type": "gang_up", "to": "2-B", "against": "3-C"}),
+                                              "2-B": Accepter()})
+        self.msgs = self.book.offer_phase(state(turn=8, active="4-D", you="4-D"),
+                                          {"4-D": Offerer({"type": "gang_up", "to": "3-C", "against": "1-A"}),
+                                           "3-C": Accepter()})
+
+    def test_both_partners_see_the_joiner_as_enemy(self):
+        self.assertEqual(self.book.view_for("1-A", state(turn=8))["enemy_side"], ["4-D"])
+        self.assertEqual(self.book.view_for("2-B", state(turn=8))["enemy_side"], ["4-D"])
+
+    def test_it_works_both_ways(self):
+        self.assertEqual(self.book.view_for("3-C", state(turn=8))["enemy_side"], ["2-B"])
+        self.assertEqual(self.book.view_for("4-D", state(turn=8))["enemy_side"], ["2-B"])
+
+    def test_the_accept_line_names_the_2v2(self):
+        accept = next(m for m in self.msgs if m.get("event") == "accept")
+        self.assertIn("That makes it a 2v2: 4-D and 3-C against 1-A and 2-B", accept["text"])
+
+    def test_no_2v2_without_a_joiner(self):
+        book = DealBook(["1-A", "2-B", "3-C", "4-D"])
+        msgs = book.offer_phase(state(turn=5), {"1-A": Offerer({"type": "gang_up", "to": "2-B", "against": "3-C"}),
+                                                "2-B": Accepter()})
+        self.assertEqual(book.view_for("1-A", state())["enemy_side"], [])
+        self.assertNotIn("2v2", next(m for m in msgs if m.get("event") == "accept")["text"])
+
+    def test_it_ends_with_the_other_gang_up(self):
+        self.book.deals[-1].ended = "test"
+        self.assertEqual(self.book.view_for("2-B", state(turn=9))["enemy_side"], [])
+
+    def test_hitting_the_joiner_is_not_dodging(self):
+        self.book.trust["2-B"]["1-A"] = 0.5
+        self.book.check_attack("1-A", attack("1-A", turn=9), {"7": 3})  # A hits D, C was open
+        self.assertAlmostEqual(self.book.trust["2-B"]["1-A"], 0.5)
+
+    def test_simplebot_attacks_the_joiner_like_the_target(self):
+        # Before, the gang-up target C always came first. Now D counts the same,
+        # so the usual order decides: D is on 1 life and can be finished.
+        decision = attack("2-B", turn=9)
+        decision["state"]["players"][3]["life"] = 1
+        for d in decision["defenders"]:
+            d["is_player"] = True
+        decision["deals"] = self.book.view_for("2-B", decision["state"])
+        self.assertEqual(SimpleBot().declare_attackers(decision)["7"], 3)
+
+    def test_boy_features_and_reward(self):
+        from showdown.boys import features
+        from showdown.boys.reward import DAMAGE, TWO_V_TWO_HIT
+        from showdown.bots.boy_bot import BoyBot
+        decision = attack("2-B", turn=9)
+        for d in decision["defenders"]:
+            d["is_player"] = True
+        decision["deals"] = self.book.view_for("2-B", decision["state"])
+        ctx = features.attack_context(decision)
+        opts, targets = features.attack_options(decision["attackers"][0], decision, ctx)
+        at_d = opts[targets.index(3)]
+        self.assertEqual(at_d.get("attack_enemy_side"), 1.0)
+        self.assertNotIn("attack_dodges_gang_target", at_d)
+        self.assertNotIn("attack_dodges_gang_target", opts[targets.index(2)])
+        # 4 combat damage to D: the usual damage reward plus the 2v2 bonus.
+        boy = BoyBot("two-v-two-test", learn=False)
+        boy.two_v_two[9] = {"3-C", "4-D"}
+        boy.attacked[9] = {7}
+        boy.hit_weights[9] = {"4-D": 1.0}
+        boy.combat_hits[(9, 7, "4-D")] = 4
+        from showdown.boys.brain import Step
+        step = Step("attack", [{"stay_home": 1.0}], [1.0], picked=0)
+        step.turn, step.attacker = 9, 7
+        self.assertAlmostEqual(boy._attack_bonus(step), 4 * DAMAGE + 4 * TWO_V_TWO_HIT)
+
+    def test_leader_hits_do_not_earn_both_bonuses(self):
+        from showdown.boys.brain import Step
+        from showdown.boys.reward import DAMAGE, GANG_HIT_LEADER, TWO_V_TWO_HIT
+        from showdown.bots.boy_bot import BoyBot
+        boy = BoyBot("two-v-two-test", learn=False)
+        boy.two_v_two[9] = {"3-C", "4-D"}
+        boy.gang_leader[9] = "3-C"
+        boy.attacked[9] = {7, 8}
+        boy.hit_weights[9] = {"3-C": 1.0, "4-D": 1.0}
+        boy.combat_hits[(9, 7, "3-C")] = 4
+        boy.combat_hits[(9, 8, "4-D")] = 2
+        at_leader = Step("attack", [{"stay_home": 1.0}], [1.0], picked=0)
+        at_leader.turn, at_leader.attacker = 9, 7
+        at_joiner = Step("attack", [{"stay_home": 1.0}], [1.0], picked=0)
+        at_joiner.turn, at_joiner.attacker = 9, 8
+        self.assertAlmostEqual(boy._attack_bonus(at_leader), 4 * DAMAGE + 4 * GANG_HIT_LEADER)
+        self.assertAlmostEqual(boy._attack_bonus(at_joiner), 2 * DAMAGE + 2 * TWO_V_TWO_HIT)

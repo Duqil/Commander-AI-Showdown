@@ -43,6 +43,7 @@ LABELS = {
     "target_weak": "not a threat right now",
     "attack_breaks_deal": "breaks a deal",
     "attack_gang_target": "the player we ganged up on",
+    "attack_enemy_side": "the other side of a 2v2",
     "attack_revenge": "revenge for a broken deal",
     "attack_push_back": "pushing back at a gang-up",
     "attack_valuable_at_risk": "a valuable creature could die",

@@ -166,6 +166,29 @@ it as `attack_dodges_gang_target` (-1.0 x this creature's share of my
 attacking power), and removal aimed at the target's things as
 `hurt_gang_target` (+1.0). Both are learnable.
 
+**A 2v2: the whole other side is the enemy** (Adam, 2026-12-28). Say A and B
+gang up on the leader L, and D then teams up with L against A (or B). It's
+two against two now, so for A *and* B, D is on the enemy side too, not just
+L, even though D's deal only names one of them. It works both ways: for L and
+D, B is on the enemy side next to A. It lasts as long as both gang-ups do
+(`DealBook.enemy_side`). The accept line says so: "... That makes it a 2v2:
+D and L against A and B".
+
+- Bots see them as `"enemy_side"` in their deals view (the gang-up's own
+  target stays in `"gang_targets"`). SimpleBot treats them like the gang-up
+  target when it picks whom to attack.
+- Hitting them isn't dodging the promise: no `attack_dodges_gang_target`, no
+  trust loss with the partner.
+- Boys see it as `attack_enemy_side` and `hurt_enemy_side` (start +0.5, learnable).
+- A lasting reward in every game, `TWO_V_TWO_HIT` (+0.005 per point, half the
+  normal damage reward, `showdown/boys/reward.py`): combat damage an attacker
+  deals to anyone on the other side of a 2v2 it's in (not on top of
+  `GANG_HIT_LEADER`: a hit on the leader I'm ganging up on earns that one
+  only, so the two don't stack). It rewards the
+  interesting scenario instead of punishing a ruthless one. Starting
+  likings alone wear off: by Prime-c63 `attack_gang_target` and
+  `attack_push_back` had both been learned below zero.
+
 ## Revenge: one real setback, then it's over
 
 Real players usually pay a betrayal back, but going all-in for the rest of
