@@ -145,6 +145,30 @@ def keep_up_on_pass(player: dict, phase: str, my_main: bool) -> dict[str, float]
     return {"pass_keeping_instant_mana": 1.0}
 
 
+def nothing_to_hold_on_pass(player: dict, options: list[dict], my_main: bool) -> dict[str, float]:
+    """Passing my main phase while I could cast a spell, with nothing to keep mana for:
+    no instant or flash card I could pay for, and no ability (other than a land's)
+    I could use on someone else's turn.
+
+    Why (Adam 2026-12-28): when holding mana for an instant paid off, some of the
+    credit went to "passing in my main phase" in general, because nothing told a
+    smart hold from an empty pass (pass_keeping_instant_mana is only for the second
+    main phase). From c50 to c63 plain passing got about 2 points less disliked,
+    and Prime passed with good creatures in hand. This input lets empty passes
+    learn on their own. A learnable start, not a ban."""
+    if not my_main:
+        return {}
+    if not any(o.get("is_spell") for o in options):
+        return {}   # nothing castable: passing is the only real choice
+    cheapest = cheapest_instant(player)
+    if cheapest is not None and untapped_mana(player) >= cheapest:
+        return {}   # an instant or flash card I can pay for: a real hold
+    for o in options:
+        if not o.get("is_spell") and not o.get("is_land") and "Land" not in o.get("card", {}).get("type", ""):
+            return {}   # an ability I could keep mana up for
+    return {"pass_with_nothing_to_hold": 1.0}
+
+
 def castable_engines(player: dict, exclude_id=None) -> list[tuple[dict, int]]:
     """Engines I could cast: spells in my hand, and my commanders waiting in
     the command zone (with the commander tax added). (card, mana I'd pay)."""

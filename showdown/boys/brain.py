@@ -160,6 +160,10 @@ DEFAULT_WEIGHTS = {"simple_prior": 2.0, "attack_zero_power": -3.0, "forge_sugges
                    "taps_out_holding_instant": -0.4, "taps_out_holding_counter": -0.4,
                    "taps_out_holding_counter_ahead": -2.0, "enemy_spell_only_mine": -3.0,
                    "pass_keeping_instant_mana": 0.3,
+                   # Passing my main phase with nothing to hold mana for (mana.py,
+                   # Adam 2026-12-28): its own learnable number, so a smart hold
+                   # and an empty pass no longer share the credit.
+                   "pass_with_nothing_to_hold": -1.5,
                    # Engine first (mana.combo_timing_features, Adam 2026-12-07): cast
                    # what powers up my spells before those spells.
                    "engine_first_fits": 1.0, "fuel_before_engine_fits": -1.0,

@@ -289,6 +289,8 @@ def play_options(decision: Decision) -> list[Features]:
         # Passing my main phase while a card from exile could still be played.
         "pass_with_exile_card": _flag(my_turn and main and not stack and when["exile_plays"]),
         **mana.keep_up_on_pass(threat.me(state), state["phase"], when["my_main"]),
+        # Passing my main phase with nothing to keep mana for (Adam 2026-12-28).
+        **mana.nothing_to_hold_on_pass(threat.me(state), decision["options"], when["my_main"]),
     })
     return result
 
