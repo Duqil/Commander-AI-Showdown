@@ -98,13 +98,14 @@ def _with_leader_cost(state: dict, partner: str | None, deals: dict | None = Non
 
     Free when the other two players already teamed up: then the leader and I are
     the two left out, and answering with our own gang-up makes it a 2v2 (Adam
-    likes that, 2026-12-28)."""
+    likes that, 2026-12-28). But not when the leader is a runaway (1.5x the next
+    threat): then the right play is to join the other two against them (1v3)."""
     top, lead = threat.table_lead(state)
     me = state.get("you")
     if partner is None or partner != top or top == me:
         return 0.0
     others = {p["name"] for p in state.get("players", []) if not p.get("lost")} - {me, partner}
-    if len(others) == 2 and any(set(g.get("members", [])) == others for g in (deals or {}).get("gangs", [])):
+    if len(others) == 2 and features.runaway_leader(state) != top and any(set(g.get("members", [])) == others for g in (deals or {}).get("gangs", [])):
         return 0.0
     return gang_with_leader_cost(lead)
 

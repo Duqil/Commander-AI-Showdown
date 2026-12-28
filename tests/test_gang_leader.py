@@ -43,6 +43,15 @@ class CostTest(unittest.TestCase):
         lone = {"gangs": [{"members": ["3-C", "4-D"], "against": "2-B"}]}
         self.assertLess(_with_leader_cost(three, "2-B", lone), 0.0)  # 4-D is out: no 2v2 to answer
 
+    def test_no_free_2v2_with_a_runaway_leader(self):
+        from showdown.bots.boy_bot import _with_leader_cost
+        runaway = state(lives=(30, 40, 20, 25))
+        runaway["players"][1]["hand_size"] = 9  # 2-B: 8.5 vs next 4.5 -> 1.5x+
+        others = {"gangs": [{"members": ["3-C", "4-D"], "against": "2-B"}]}
+        cost = _with_leader_cost(runaway, "2-B", others)
+        self.assertLess(cost, 0.0)
+        self.assertEqual(cost, _with_leader_cost(runaway, "2-B"))  # same as with no gang-up around
+
 
 class BoyTest(unittest.TestCase):
     def setUp(self):

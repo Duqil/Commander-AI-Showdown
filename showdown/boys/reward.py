@@ -192,6 +192,10 @@ OFFER_DECLINED = -0.05
 #                          players already have a gang-up together: then the
 #                          leader and I are the two left out, and teaming up
 #                          makes it a 2v2 (Adam likes that, 2026-12-28).
+#                          Except against a runaway leader (features.
+#                          runaway_leader, 1.5x the next threat): then the
+#                          cost stays, so the fourth player leans toward
+#                          joining the other two against them (a 1v3).
 #   GANG_HIT_LEADER        per point of combat damage a Boy's creature deals to
 #                          the table's leader while he has a gang-up AGAINST
 #                          them (on top of the usual damage reward). Keeping the
