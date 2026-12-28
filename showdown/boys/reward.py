@@ -188,7 +188,10 @@ OFFER_DECLINED = -0.05
 #                          when it's close, up to -0.2 for a runaway leader:
 #                          about what 10-20 points of damage earn. Still not a
 #                          ban: a gang-up with the leader that wins the game
-#                          can still be worth it.
+#                          can still be worth it. Free when the other two
+#                          players already have a gang-up together: then the
+#                          leader and I are the two left out, and teaming up
+#                          makes it a 2v2 (Adam likes that, 2026-12-28).
 #   GANG_HIT_LEADER        per point of combat damage a Boy's creature deals to
 #                          the table's leader while he has a gang-up AGAINST
 #                          them (on top of the usual damage reward). Keeping the

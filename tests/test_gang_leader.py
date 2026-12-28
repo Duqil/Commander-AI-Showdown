@@ -32,6 +32,17 @@ class CostTest(unittest.TestCase):
         self.assertEqual(_with_leader_cost(state(), "3-C"), 0.0)
         self.assertEqual(_with_leader_cost(state(you="2-B"), "2-B"), 0.0)  # I lead: not "teaming with the leader"
 
+    def test_answering_a_gang_up_with_a_2v2_is_free(self):
+        from showdown.bots.boy_bot import _with_leader_cost
+        others = {"gangs": [{"members": ["4-D", "3-C"], "against": "2-B"}]}
+        self.assertEqual(_with_leader_cost(state(), "2-B", others), 0.0)  # 3-C + 4-D teamed up: me + leader = 2v2
+        mine = {"gangs": [{"members": ["1-A", "3-C"], "against": "4-D"}]}
+        self.assertLess(_with_leader_cost(state(), "2-B", mine), 0.0)  # not "the other two"
+        three = state(lives=(30, 40, 20, 0))
+        three["players"][3]["lost"] = True
+        lone = {"gangs": [{"members": ["3-C", "4-D"], "against": "2-B"}]}
+        self.assertLess(_with_leader_cost(three, "2-B", lone), 0.0)  # 4-D is out: no 2v2 to answer
+
 
 class BoyTest(unittest.TestCase):
     def setUp(self):
@@ -69,6 +80,14 @@ class BoyTest(unittest.TestCase):
 
     def test_accepting_the_leaders_gang_up_pays(self):
         self.assertAlmostEqual(self.answer("2-B").deal_bonus, gang_with_leader_cost(LEAD))
+
+    def test_accepting_the_leaders_2v2_answer_is_free(self):
+        self.boy.brain.weights["answer"]["accept"] = 20.0
+        deals = {**DEALS, "gangs": [{"members": ["1-A", "4-D"], "against": "2-B"}]}
+        view = {"state": state(you="3-C"), "deals": deals,
+                "offer": {"id": 5, "kind": "gang_up", "a": "2-B", "b": "3-C", "against": "1-A", "rounds": 2}}
+        self.assertTrue(self.boy.answer_deal(view))
+        self.assertEqual(self.boy.steps[-1].deal_bonus, 0.0)
 
     def test_accepting_someone_elses_gang_up_is_free(self):
         self.assertEqual(self.answer("1-A").deal_bonus, 0.0)

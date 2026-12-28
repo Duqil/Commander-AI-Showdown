@@ -4,6 +4,8 @@ Why: Prime learned to team up WITH the table's leader, twice. In Prime-c61
 "offer a gang-up to the leader" had grown to +2.35 (it was -0.34 in c50),
 "gang up against the leader" had dropped from +1.23 to -1.23, and the
 dislike of teaming up with a far-ahead leader had worn down from -4 to -2.
+The pull to offer a deal at all when the leader is in a gang-up without me
+(to answer with a 2v2) had gone from +1 to -3.5 by Prime-c63.
 
 The new reward cost (reward.py, "Teaming up with the leader") keeps pushing
 back in every game from now on. This reset puts the leader-related gang-up
@@ -30,6 +32,10 @@ from showdown.boys.brain import DEFAULT_WEIGHTS  # noqa: E402
 LEADER_WEIGHTS = {
     "offer": ("gang_to_is_leader", "gang_against_is_leader", "gang_with_leader_lead", "gang_vs_leader_lead"),
     "answer": ("accept_from_leader", "accept_against_leader", "accept_with_leader_lead", "accept_vs_leader_lead"),
+    # "The leader teamed up with someone: offer something" (start the answering 2v2).
+    # Worn down from +1.0 to -3.5 by Prime-c63, so Prime seldom started that 2v2.
+    "offer_whether": ("offer_vs_kingmaker",),
+    "offer_type": ("type_gang_vs_kingmaker",),
 }
 
 

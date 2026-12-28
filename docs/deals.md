@@ -368,9 +368,14 @@ game (`showdown/boys/reward.py`, "Teaming up with the leader"):
 | `GANG_HIT_LEADER` (+0.005 per point) | an attack choice whose creature hit the leader while I had a gang-up against them | keeping the promise against the leader pays a bit extra |
 
 "The leader" is `threat.table_lead`'s top player, and never me: when I lead,
-a gang-up with the next player isn't kingmaking. Still not a ban: a gang-up
+a gang-up with the next player isn't kingmaking. It's also free when the
+other two players already have a gang-up together: then the leader and I are
+the two left out, and teaming up makes it a 2v2. (The other 2v2, where the
+leader is in the first gang-up and the two left out team up against them,
+never costs anything: neither partner is the leader.) Still not a ban: a gang-up
 with the leader that wins the game can be worth more than its cost.
 
 `scripts/reset_leader_gangups.py` puts the leader-related gang-up weights
+(and the two "leader is in a gang-up without me, answer it" offer weights)
 back at their starting values once (dry run first, `--apply` to write, with
 a backup), so the old habit doesn't have to be unlearned first.

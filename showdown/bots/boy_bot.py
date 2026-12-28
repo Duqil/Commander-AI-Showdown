@@ -92,11 +92,19 @@ def short(text: str, n: int = 40) -> str:
     return text if len(text) <= n else text[:n - 1] + "…"
 
 
-def _with_leader_cost(state: dict, partner: str | None) -> float:
+def _with_leader_cost(state: dict, partner: str | None, deals: dict | None = None) -> float:
     """Reward cost of a gang-up with ``partner``: something only if they lead the
-    table (not me), more the further ahead (reward.py, "Teaming up with the leader")."""
+    table (not me), more the further ahead (reward.py, "Teaming up with the leader").
+
+    Free when the other two players already teamed up: then the leader and I are
+    the two left out, and answering with our own gang-up makes it a 2v2 (Adam
+    likes that, 2026-12-28)."""
     top, lead = threat.table_lead(state)
-    if partner is None or partner != top or top == state.get("you"):
+    me = state.get("you")
+    if partner is None or partner != top or top == me:
+        return 0.0
+    others = {p["name"] for p in state.get("players", []) if not p.get("lost")} - {me, partner}
+    if len(others) == 2 and any(set(g.get("members", [])) == others for g in (deals or {}).get("gangs", [])):
         return 0.0
     return gang_with_leader_cost(lead)
 
@@ -654,7 +662,7 @@ class BoyBot(Bot):
         offer = offers[mine[self._pick("offer", [feats[i] for i in mine])]]
         whether.deal_bonus += OFFER_MADE  # asking isn't free (reward.py, "Politics")
         if offer["type"] == "gang_up":
-            self.steps[-1].deal_bonus += _with_leader_cost(view["state"], offer["to"])
+            self.steps[-1].deal_bonus += _with_leader_cost(view["state"], offer["to"], view.get("deals"))
         self.offer_steps = [whether, which_kind, self.steps[-1]]
         return offer
 
@@ -670,7 +678,7 @@ class BoyBot(Bot):
     def answer_deal(self, view: Decision) -> bool:
         accept = self._pick("answer", features.answer_options(view)) == 0  # option 0 = accept
         if accept and view["offer"].get("kind") == "gang_up":
-            self.steps[-1].deal_bonus += _with_leader_cost(view["state"], view["offer"].get("a"))
+            self.steps[-1].deal_bonus += _with_leader_cost(view["state"], view["offer"].get("a"), view.get("deals"))
         if accept and "id" in view.get("offer", {}):
             self.accepted[view["offer"]["id"]] = self.steps[-1]  # remembered for deal_broken
         return accept
