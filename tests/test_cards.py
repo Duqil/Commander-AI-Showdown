@@ -12,7 +12,7 @@ from pathlib import Path
 from unittest import mock
 
 from showdown.boys import cards, features, storage
-from showdown.boys.brain import CARD_SHRINK, Brain, Step
+from showdown.boys.brain import CARD_SHRINK, TYPE_PULL, Brain, Step
 
 
 def state(turn=5):
@@ -128,8 +128,10 @@ class CardMemoryBrainTest(unittest.TestCase):
         learned = brain.weights["play"]["card:cast:kuja_genome_sorcerer"]
         self.assertGreater(learned, 0)   # the picked card did well
         # Half speed compared with a general feature that had the same gradient.
-        # (then the once-per-game shrink, CARD_SHRINK).
-        self.assertAlmostEqual(learned, brain.weights["play"]["creature_spell"] * 0.5 * (1 - CARD_SHRINK))
+        # (then the once-per-game shrink, CARD_SHRINK; "creature_spell" is a type
+        # label, so it got the pull back towards its start, TYPE_PULL).
+        general = brain.weights["play"]["creature_spell"] / (1 - TYPE_PULL)
+        self.assertAlmostEqual(learned, general * 0.5 * (1 - CARD_SHRINK))
 
     def test_shrink(self):
         brain = Brain("prime", card_memory=True)
