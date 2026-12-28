@@ -127,6 +127,25 @@ def is_shared(name: str) -> bool:
     return name.startswith(SHARED)
 
 
+# Card TYPE labels for casting: "creature_spell" and the card-text facts that only
+# name a type ("card:fact:cast:creature", "card:fact:cast_combat:instant",
+# "card:fact:cast:enchantment"...). A type alone says little about how good a
+# card is: Sinister Concierge and a vanilla 1/1 are both "creature". So these
+# slowly drift back to their start (brain.TYPE_PULL) and can't grow into a
+# general "never cast creatures" (Prime-c63: creature_spell -4.6, Adam 2026-12-28).
+TYPE_LABELS = frozenset(facts.TYPES.values())
+CAST_VERBS = ("cast", "cast_combat", "cast_respond", "cast_their_turn")
+
+
+def is_type_label(name: str) -> bool:
+    if name == "creature_spell":
+        return True
+    if not name.startswith(facts.PREFIX):
+        return False
+    verb, _, label = name[len(facts.PREFIX):].partition(":")
+    return verb in CAST_VERBS and label in TYPE_LABELS
+
+
 def fact_verb(verb: str, when: list[str]) -> str:
     """The verb card-text facts use for a play: "cast" in my own main phase,
     "cast_combat" in a combat, "cast_respond" with something on the stack,

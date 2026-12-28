@@ -297,6 +297,17 @@ KIND_RATE = {"mulligan": 0.25}
 CARD_RATE = 0.5
 CARD_SHRINK = 0.0005
 
+# Type labels (cards.is_type_label: "creature_spell", "card:fact:cast:creature",
+# "card:fact:cast:enchantment"...) drift back towards their start a little after
+# every game: 0.005% per learned game, about a quarter per training round.
+# Why (Adam 2026-12-28): from c50 to c63 these learned "creatures are bad" from
+# small game-result pushes, until a good creature (Sinister Concierge, Weaver of
+# Harmony) lost to passing. Nothing is banned: what a card DOES (its other
+# card-text facts, its own card number, the look-ahead) learns as before; only
+# "it's a creature" can't keep growing on its own. A steady push still holds a
+# label at about push / TYPE_PULL (the c50-c63 creature push: about -0.8).
+TYPE_PULL = 0.00005
+
 DECISION_KINDS = ("mulligan", "play", "attack", "target", "pick_card", "keyword_cost", "offer_whether", "offer_type",
                   "offer", "answer", "mode", "sacrifice")
 
@@ -433,6 +444,12 @@ class Brain:
                         w[name] = w.get(name, DEFAULT_WEIGHTS.get(name, 0.0)) + rate * gradient
             for kind, name in cards_seen:  # the once-per-game shrink (CARD_SHRINK)
                 self.weights[kind][name] *= 1 - CARD_SHRINK
+            play = self.weights.get("play", {})
+            for name in [n for n in play if cards.is_type_label(n)]:  # the pull back (TYPE_PULL)
+                if cards.is_card_feature(name) and not self.card_memory:
+                    continue
+                start = DEFAULT_WEIGHTS.get(name, 0.0)
+                play[name] = start + (play[name] - start) * (1 - TYPE_PULL)
             # The critic learns from this game too, *after* it was used, so a
             # game is never judged by a guess that already knew its result.
             critic.learn(self.critic, situations, reward)
