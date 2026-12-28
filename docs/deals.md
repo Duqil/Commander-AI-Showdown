@@ -43,6 +43,44 @@ And once only two players are left, nobody can offer a new deal either.
 
 These show up as "deal is over" lines in the log.
 
+## Gang-ups and a runaway leader (2026-12-28)
+
+A "runaway" is a player whose threat is more than 1.5x the next biggest
+(`RUNAWAY_RATIO`, the same rule the Boys' `runaway_leader` input uses).
+
+**Job done.** A gang-up made *against* a runaway ends, kept and with no blame,
+once that player is no longer far ahead: within 10% of the next biggest threat,
+or behind (`LEVEL_RATIO`). Checked at the start of every turn. The log says
+"Kuja is no longer far ahead: Garnet and Zidane's gang-up is done." Other
+gang-ups (against someone who hurt you, say) still run their full length. In a
+2v2, only the gang-up against the runaway ends; the other side's gang-up goes
+on until its own end, and the "enemy side" link ends with it.
+
+**A partner runs away.** If my gang-up partner becomes the runaway, there are
+two ways out:
+
+| | Leave openly | Betray |
+|---|---|---|
+| When | start of my turn | any attack or harm aimed at them, any time |
+| Grudge and revenge | none | they swear revenge, as usual |
+| Partner's trust in me | -0.1 (`LEAVE_TRUST_LOSS`) | -0.5, as usual |
+| The rest of the table | doesn't mind | doesn't mind either: they had run away with the game |
+| Log | "Garnet openly leaves the gang-up on Nelly with Kuja, who is now far ahead of everyone..." | "Garnet BETRAYS Kuja, who had run far ahead of everyone!..." |
+
+Bots are asked `leave_deal` at the start of their turn while a partner is a
+runaway (SimpleBot always leaves openly; Forge's AI makes no deals). The Boys
+learn it as a "leave" choice: [stay, leave] with `leave_runaway_partner` (+0.5),
+`leave_partner_lead`, `leave_in_danger`, `leave_target_weakest`. Betrayal has
+its own inputs, `attack_runaway_partner` and `hurt_runaway_partner` (+1.0 each,
+next to `attack_breaks_deal` / `hurt_partner`), and costs the Boy no
+`BROKE_A_DEAL` in the reward. Both stay learnable; neither is forced.
+
+A Boy that has already learned a strong dislike of breaking deals (Prime: -14)
+would almost never try betraying a runaway partner. Adam said yes (2026-12-28) to
+a one-time nudge: `scripts/fair_start_runaway_betrayal.py` sets the two new
+inputs so that, for a runaway partner only, the Boy starts where a fresh Boy
+starts. Its general dislike stays as learned. Run between rounds, once.
+
 ## When deals happen
 
 At the start of each turn, the active player's bot may offer **one** deal to

@@ -1135,3 +1135,177 @@ class TwoVTwoTest(unittest.TestCase):
         at_joiner.turn, at_joiner.attacker = 9, 8
         self.assertAlmostEqual(boy._attack_bonus(at_leader), 4 * DAMAGE + 4 * GANG_HIT_LEADER)
         self.assertAlmostEqual(boy._attack_bonus(at_joiner), 2 * DAMAGE + 2 * TWO_V_TWO_HIT)
+
+
+def board(st, name, power):
+    """Give ``name`` one creature of ``power`` (threat counts power most)."""
+    for p in st["players"]:
+        if p["name"] == name:
+            p["battlefield"] = [{"id": 90 + len(name), "name": "Beast", "type": "Creature", "power": power,
+                                 "toughness": power}]
+    return st
+
+
+class Leaver(Bot):
+    def leave_deal(self, view):
+        return True
+
+
+class RunawayGangUpTest(unittest.TestCase):
+    """Gang-ups and a player far ahead of the table (Adam, 2026-12-28):
+    the job is done once they're level again, and a partner who runs away can
+    be left openly or betrayed."""
+
+    def gang(self, st, against="3-C"):
+        book = DealBook(["1-A", "2-B", "3-C", "4-D"])
+        book.offer_phase(st, {"1-A": Offerer({"type": "gang_up", "to": "2-B", "against": against, "rounds": 0}),
+                              "2-B": Accepter()})
+        return book
+
+    def test_job_done_when_the_runaway_is_level_again(self):
+        book = self.gang(board(state(turn=5), "3-C", 20))   # C: 24 threat, the others ~4-6
+        self.assertTrue(book.deals[0].vs_runaway)
+        msgs = book.offer_phase(state(turn=6, active="2-B", you="2-B"), {})  # C's board is gone
+        self.assertFalse(book.has_deal("1-A", "2-B", 6))
+        self.assertIn("no longer far ahead", book.deals[0].ended)
+        self.assertTrue(any("no longer far ahead" in m["text"] for m in msgs))
+        self.assertEqual(book.grudges, {})
+
+    def test_kept_trust_when_tested(self):
+        book = self.gang(board(state(turn=5), "3-C", 20))
+        book.deals[0].tested = True
+        book.trust["1-A"]["2-B"] = 0.8
+        msgs = book.offer_phase(state(turn=6, active="2-B", you="2-B"), {})
+        self.assertEqual([m["event"] for m in msgs], ["kept"])
+        self.assertIn("gang-up is done", msgs[0]["text"])
+        self.assertAlmostEqual(book.trust["1-A"]["2-B"], 0.9)
+
+    def test_still_far_ahead_keeps_the_gang_up(self):
+        book = self.gang(board(state(turn=5), "3-C", 20))
+        st = board(board(state(turn=6, active="2-B", you="2-B"), "3-C", 12), "1-A", 6)  # 15.5 vs 10.5: 1.48x
+        book.offer_phase(st, {})
+        self.assertTrue(book.has_deal("1-A", "2-B", 6))
+
+    def test_ordinary_gang_ups_run_their_course(self):
+        book = self.gang(state(turn=5))          # nobody far ahead when it was made
+        self.assertFalse(book.deals[0].vs_runaway)
+        book.offer_phase(state(turn=6, active="2-B", you="2-B"), {})
+        self.assertTrue(book.has_deal("1-A", "2-B", 6))
+
+    def test_2v2_the_other_gang_up_stays(self):
+        book = self.gang(board(state(turn=5), "3-C", 20))
+        book.offer_phase(board(state(turn=8, active="4-D", you="4-D"), "3-C", 20),
+                         {"4-D": Offerer({"type": "gang_up", "to": "3-C", "against": "1-A"}), "3-C": Accepter()})
+        self.assertEqual(book.view_for("1-A", state(turn=8))["enemy_side"], ["4-D"])
+        book.offer_phase(state(turn=9, active="1-A", you="1-A"), {})
+        self.assertFalse(book.has_deal("1-A", "2-B", 9))
+        self.assertTrue(book.has_deal("3-C", "4-D", 9))   # that one wasn't against a runaway
+        self.assertEqual(book.view_for("1-A", state(turn=9))["enemy_side"], [])
+
+    def test_partner_runs_away_honest_exit(self):
+        book = self.gang(state(turn=5))
+        st = board(state(turn=6, active="1-A", you="1-A"), "2-B", 20)   # B ran far ahead
+        self.assertEqual(book.view_for("1-A", st)["runaway_partners"], ["2-B"])
+        book.last_offer_turn = 5
+        msgs = book.offer_phase(st, {"1-A": Leaver()})
+        self.assertFalse(book.has_deal("1-A", "2-B", 6))
+        self.assertTrue(any("openly leaves" in m["text"] for m in msgs))
+        self.assertEqual(book.grudges, {})
+        self.assertEqual(book.revenge_owed("2-B"), [])
+        self.assertAlmostEqual(book.trust["2-B"]["1-A"], 1.0 - deals.LEAVE_TRUST_LOSS)
+        self.assertAlmostEqual(book.trust["3-C"]["1-A"], 1.0)
+
+    def test_staying_is_allowed_and_only_asked_when_partner_runs_away(self):
+        asked = []
+
+        class Stayer(Bot):
+            def leave_deal(self, view):
+                asked.append(view["partner"])
+                return False
+
+        book = self.gang(state(turn=5))
+        book.offer_phase(state(turn=6, active="1-A", you="1-A"), {"1-A": Stayer()})
+        self.assertEqual(asked, [])                     # B isn't far ahead: nothing to ask
+        book.offer_phase(board(state(turn=10, active="1-A", you="1-A"), "2-B", 20), {"1-A": Stayer()})
+        self.assertEqual(asked, ["2-B"])
+        self.assertTrue(book.has_deal("1-A", "2-B", 10))
+
+    def test_simplebot_leaves_openly(self):
+        self.assertTrue(SimpleBot().leave_deal({}))
+
+    def test_betraying_a_runaway_partner(self):
+        book = self.gang(state(turn=5))
+        st = board(state(turn=6, active="1-A", you="1-A"), "2-B", 20)
+        book.observe(st)
+        decision = attack("1-A")
+        msgs = book.check_attack("1-A", decision, {"7": 1})   # A hits B
+        self.assertEqual(msgs[0]["event"], "break")
+        self.assertIn("BETRAYS", msgs[0]["text"])
+        self.assertTrue(msgs[0]["deal"]["broke_runaway"])
+        self.assertEqual(book.grudges, {"2-B": {"1-A"}})                     # B swears revenge
+        self.assertAlmostEqual(book.trust["2-B"]["1-A"], 1.0 - deals.VICTIM_TRUST_LOSS)
+        self.assertAlmostEqual(book.trust["3-C"]["1-A"], 1.0)                # the table understands
+
+    def test_ordinary_betrayal_unchanged(self):
+        book = self.gang(state(turn=5))
+        book.observe(state(turn=6))
+        msgs = book.check_attack("1-A", attack("1-A"), {"7": 1})
+        self.assertNotIn("BETRAYS", msgs[0]["text"])
+        self.assertAlmostEqual(book.trust["3-C"]["1-A"], 1.0 - deals.OTHERS_TRUST_LOSS)
+
+    def test_boy_inputs_and_reward(self):
+        from showdown.boys import features
+        from showdown.boys.brain import Step
+        from showdown.boys.reward import BROKE_A_DEAL
+        from showdown.bots.boy_bot import BoyBot
+        book = self.gang(state(turn=5))
+        st = board(state(turn=6, active="1-A", you="1-A"), "2-B", 20)
+        decision = attack("1-A")
+        decision["state"] = st
+        for d in decision["defenders"]:
+            d["is_player"] = True
+        decision["deals"] = book.view_for("1-A", st)
+        ctx = features.attack_context(decision)
+        opts, targets = features.attack_options(decision["attackers"][0], decision, ctx)
+        at_b = opts[targets.index(1)]
+        self.assertEqual(at_b.get("attack_breaks_deal"), 1.0)
+        self.assertEqual(at_b.get("attack_runaway_partner"), 1.0)
+        # Leaving: [stay, leave], SimpleBot's hint on leave.
+        stay, leave = features.leave_options({"state": st, "partner": "2-B", "deal": book.deals[0].to_dict(),
+                                              "deals": decision["deals"]})
+        self.assertEqual(leave["simple_prior"], 1.0)
+        self.assertEqual(stay["simple_prior"], 0.0)
+        self.assertGreater(leave["leave_partner_lead"], 0.0)
+        # Turning on a runaway partner costs no BROKE_A_DEAL; an ordinary betrayal does.
+        boy = BoyBot("runaway-test", learn=False)
+        step = Step("attack", [{"attack_breaks_deal": 1.0}], [1.0], picked=0)
+        boy.steps.append(step)
+        boy.deal_broken({"id": 1, "broken_how": "attack", "broke_runaway": True}, "1-A", "1-A")
+        self.assertEqual(step.deal_bonus, 0.0)
+        boy.deal_broken({"id": 1, "broken_how": "attack"}, "1-A", "1-A")
+        self.assertAlmostEqual(step.deal_bonus, BROKE_A_DEAL)
+
+    def test_the_viewer_shows_it(self):
+        book = self.gang(state(turn=5))
+        book.last_offer_turn = 5
+        msgs = book.offer_phase(board(state(turn=6, active="1-A", you="1-A"), "2-B", 20), {"1-A": Leaver()})
+        builder = TimelineBuilder()
+        kinds = [e["kind"] for m in msgs for e in builder.feed(m)]
+        self.assertIn("deal_end", kinds)
+
+
+class RunawayBetrayalNudgeTest(unittest.TestCase):
+    def test_nudge_puts_a_runaway_partner_where_a_fresh_boy_starts(self):
+        import importlib.util
+        from pathlib import Path
+        spec = importlib.util.spec_from_file_location(
+            "nudge", Path(__file__).resolve().parent.parent / "scripts" / "fair_start_runaway_betrayal.py")
+        mod = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(mod)
+        brain = {"weights": {"attack": {"attack_breaks_deal": -14.1}, "target": {"hurt_partner": -9.45}}}
+        changes = mod.nudge(brain)
+        self.assertAlmostEqual(brain["weights"]["attack"]["attack_runaway_partner"], 14.1)
+        self.assertAlmostEqual(brain["weights"]["target"]["hurt_runaway_partner"], 7.45)
+        self.assertEqual(brain["weights"]["attack"]["attack_breaks_deal"], -14.1)   # the general dislike stays
+        self.assertEqual(len(changes), 2)
+        self.assertEqual(mod.nudge(brain), [])   # a second run changes nothing

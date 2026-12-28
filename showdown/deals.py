@@ -89,6 +89,10 @@ FAVOURS = ("removal", "gift")   # deals where the offerer pays first (see "Favou
 PAY_LENGTHS = (1, 2)            # the offerer promises to pay a favour within 1 or 2 rounds...
 PAY_ROUNDS = 2                  # ...2 if they don't say (Adam, 2026-11-18: 1 round alone was strict)
 SHARE_TRUST_GAIN = 0.05         # you got your turn in someone's sharing plan
+# Runaway leaders and gang-ups (Adam, 2026-12-28):
+RUNAWAY_RATIO = 1.5   # a "runaway": threat over 1.5x the next biggest (same as features.runaway_leader)
+LEVEL_RATIO = 1.1     # "no longer far ahead": within 10% of the next biggest, or behind
+LEAVE_TRUST_LOSS = 0.1  # leaving a gang-up openly: the partner is a bit let down (betrayal costs 0.5)
 SKIP_TRUST_LOSS = 0.1           # someone else got your turn in the sharing plan
 
 # What a card can do, read from its text (any card, no names): remove an
@@ -141,6 +145,8 @@ class Deal:
     pay_by: int = 0            # ...that is, by this game turn
     card_id: int | None = None # a named removal: this card of X's, and only this one, pays
     card_name: str | None = None
+    vs_runaway: bool = False   # a gang-up made against a runaway leader: done once they're level again
+    broke_runaway: bool = False  # broken by hitting a partner who had run far ahead of the table
     settled: bool = False      # we already handed out the "kept the deal" trust
     tested: bool = False       # someone could have attacked their partner and didn't
 
@@ -178,7 +184,8 @@ class Deal:
         return {"id": self.id, "kind": self.kind, "a": self.a, "b": self.b, "against": self.against,
                 "made_turn": self.made_turn, "expires_turn": self.expires_turn, "rounds": self.rounds,
                 "broken_how": self.broken_how, "paid": self.paid, "pay_rounds": self.pay_rounds,
-                "card_id": self.card_id, "card_name": self.card_name}
+                "card_id": self.card_id, "card_name": self.card_name, "vs_runaway": self.vs_runaway,
+                "broke_runaway": self.broke_runaway}
 
 
 @dataclass
@@ -240,6 +247,7 @@ class DealBook:
     _wiped: dict[str, int] = field(default_factory=dict)              # X -> non-lands of X's gone this game turn
     _pay_start: dict[int, float] = field(default_factory=dict)        # removal deal id -> X's threat at turn start
     _harm: dict[str, list[tuple[int, str, int]]] = field(default_factory=dict)  # victim -> [(turn, who, how much)]
+    _runaway: str | None = None   # who was far ahead of the table the last time we looked
 
     def __post_init__(self) -> None:
         for p in self.players:
@@ -322,6 +330,9 @@ class DealBook:
             "push_back": self.pushback_owed(name),
             # Everyone in a gang-up against me right now (pushed back or not).
             "ganging_me": sorted({p for d in self.active(turn) if d.against == name for p in (d.a, d.b)}),
+            # Gang-up partners of mine who have run far ahead of the table. I may
+            # leave openly at the start of my turn, or betray them (runaway_partners).
+            "runaway_partners": self.runaway_partners(name, state),
             # Every gang-up at the table right now, mine or not: who teams up, against whom.
             "gangs": [{"members": [d.a, d.b], "against": d.against}
                       for d in self.active(turn) if d.kind == "gang_up"],
@@ -336,6 +347,13 @@ class DealBook:
             # Players who hurt me in the last round: damage, or harm aimed at me or my cards.
             "hurt_me": self.hurt_me(name, turn),
         }
+
+    def runaway_partners(self, name: str, state: dict) -> list[str]:
+        """My gang-up partners who are now the runaway leader (far ahead of everyone)."""
+        top = runaway(state)
+        turn = state.get("turn", 0)
+        return [top] if top and any(d.kind == "gang_up" and d.other(name) == top
+                                    for d in self.deals_of(name, turn)) else []
 
     def hurt_me(self, victim: str, turn: int) -> list[str]:
         """Who really hurt ``victim`` in the last round (every player's turn once):
@@ -369,7 +387,29 @@ class DealBook:
         if len(self.alive(state)) <= 2:
             return kept  # the final two: no more deals, just play it out
         self.last_offer_turn = turn
-        return kept + self._offer(state, bots, turn, offerer)
+        return kept + self._leave(state, bots, turn, offerer) + self._offer(state, bots, turn, offerer)
+
+    def _leave(self, state: dict, bots: dict[str, Any], turn: int, player: str) -> list[dict]:
+        """A gang-up partner of mine has run far ahead of the table: leave openly?
+
+        The honest way out (Adam, 2026-12-28). It ends the gang-up at the start
+        of my turn, says so out loud, and costs only a little of the partner's
+        trust: no grudge, no revenge. The other way out is betrayal (attack or
+        remove the partner while the deal is on), with the usual consequences.
+        """
+        public = public_state(state, player)
+        messages = []
+        for partner in self.runaway_partners(player, public):
+            for deal in [d for d in self.deals_of(player, turn) if d.kind == "gang_up" and d.other(player) == partner]:
+                leave = bool(bots[player].leave_deal({
+                    "kind": "leave_deal", "player": player, "state": public, "deal": deal.to_dict(),
+                    "partner": partner, "deals": self.view_for(player, public)}))
+                if leave:
+                    deal.ended = f"{player} left openly, since {partner} is now far ahead"
+                    deal.settled = True
+                    self._lose_trust_one(partner, player, LEAVE_TRUST_LOSS)
+                    messages.append(deal_message("end", deal, turn, leaver=player, partner=partner))
+        return messages
 
     def _offer(self, state: dict, bots: dict[str, Any], turn: int, offerer: str) -> list[dict]:
         public = public_state(state, offerer)
@@ -407,6 +447,7 @@ class DealBook:
         bot.offer_answered(deal.to_dict(), accepted)  # the Boys pay a small fee per offer
         if accepted:
             self._next_id += 1
+            deal.vs_runaway = deal.kind == "gang_up" and deal.against == runaway(state)
             # A new deal that goes against an old one breaks the old one.
             broken = self._contradictions(deal, turn)
             self.deals.append(deal)
@@ -498,6 +539,8 @@ class DealBook:
 
         * A partner is out of the game: the deal just ends.
         * A gang-up's target is out: the job is done (kept, if it was tested).
+        * A gang-up made against a runaway leader: that player is level with
+          the table again. The job is done too.
         * Only the two partners are left: no peace in the final two.
         """
         turn = state.get("turn", 0)
@@ -513,6 +556,12 @@ class DealBook:
                 deal.settled = True
             elif deal.aims_at() and deal.aims_at() not in alive:
                 deal.ended = f"{deal.against} is out"
+                kept = self._kept(deal, turn)
+                messages += kept or [deal_message("end", deal, turn)]
+            elif deal.vs_runaway and len(alive) >= 3 and lead_ratio(state, deal.against) <= LEVEL_RATIO:
+                # The gang-up was made because X ran far ahead. X is level again
+                # (or behind): the job is done (Adam, 2026-12-28). Kept, no blame.
+                deal.ended = f"{deal.against} is no longer far ahead, so the job is done"
                 kept = self._kept(deal, turn)
                 messages += kept or [deal_message("end", deal, turn)]
             elif alive == {deal.a, deal.b}:
@@ -570,15 +619,18 @@ class DealBook:
         victim = deal.other(breaker)
         deal.broken_by = breaker
         deal.broken_how = how
-        self._lose_trust(breaker, victim)
+        # Hitting a partner who has run far ahead of everyone: the victim still
+        # swears revenge, but the rest of the table doesn't hold it against you.
+        deal.broke_runaway = how in ("attack", "harm") and deal.kind == "gang_up" and victim == self._runaway
+        self._lose_trust(breaker, victim, others=not deal.broke_runaway)
         self.grudges.setdefault(victim, set()).add(breaker)
         if breaker not in self.revenge_owed(victim):
             self.revenge.append(Revenge(victim, breaker, deal))
         return deal_message("break", deal, turn, breaker=breaker, why=why)
 
-    def _lose_trust(self, breaker: str, victim: str) -> None:
+    def _lose_trust(self, breaker: str, victim: str, others: bool = True) -> None:
         for p, row in self.trust.items():
-            if breaker in row:
+            if breaker in row and (others or p == victim):
                 loss = VICTIM_TRUST_LOSS if p == victim else OTHERS_TRUST_LOSS
                 row[breaker] = max(0.0, row[breaker] - loss)
 
@@ -591,6 +643,7 @@ class DealBook:
         """A fresh look at the table. Returns "revenge" messages for revenge that's done."""
         turn, active = state.get("turn", 0), state.get("active_player")
         players = {p["name"]: p for p in state.get("players", [])}
+        self._runaway = runaway(state)
         if turn != self._turn:
             self._turn, self._active = turn, active
             self._wiped = {}
@@ -815,6 +868,27 @@ class DealBook:
                             what=what)
 
 
+def lead_ratio(state: dict, name: str) -> float:
+    """``name``'s threat over the biggest threat of anyone else still in (2.0 = twice as big)."""
+    alive = [p for p in state.get("players", []) if not p.get("lost")]
+    me = next((p for p in alive if p["name"] == name), None)
+    if me is None:
+        return 0.0
+    others = [threat.threat_score(p) for p in alive if p is not me]
+    top = max(others, default=0.0)
+    mine = threat.threat_score(me)
+    return mine / top if top > 0 else (float("inf") if mine > 0 else 1.0)
+
+
+def runaway(state: dict) -> str | None:
+    """The player far ahead of everyone else (RUNAWAY_RATIO), if any, with 3+ players in."""
+    alive = [p for p in state.get("players", []) if not p.get("lost")]
+    if len(alive) < 3:
+        return None
+    top = max(alive, key=threat.threat_score)
+    return top["name"] if lead_ratio(state, top["name"]) > RUNAWAY_RATIO else None
+
+
 def _text(card: dict) -> str:
     return card.get("oracle", "") or card.get("text", "")
 
@@ -936,6 +1010,7 @@ def deal_message(event: str, deal: Deal, turn: int, **extra: Any) -> dict:
     """A message for the game log / viewer.
 
     event is offer, accept, decline, kept, end (nothing left to deal about),
+    (an "end" with a "leaver": a player openly left a gang-up with a partner who ran far ahead),
     break, or revenge (a victim set their breaker back: revenge is over).
     """
     if event == "offer":
@@ -945,8 +1020,15 @@ def deal_message(event: str, deal: Deal, turn: int, **extra: Any) -> dict:
         sides = extra.get("two_v_two")
         if sides:
             text += f". That makes it a 2v2: {' and '.join(sides[0])} against {' and '.join(sides[1])}"
+    elif event == "kept" and deal.vs_runaway and deal.ended and "far ahead" in deal.ended:
+        text = (f"{deal.against} is no longer far ahead: {deal.a} and {deal.b}'s gang-up is done. "
+                f"They kept their deal and trust each other more")
     elif event == "kept":
         text = f"{deal.a} and {deal.b} kept their deal ({deal.describe()}) and trust each other more"
+    elif event == "end" and extra.get("leaver"):  # left openly (DealBook._leave)
+        text = (f"{extra['leaver']} openly leaves the gang-up on {deal.against} with {extra['partner']}, "
+                f"who is now far ahead of everyone. No betrayal, no revenge: {extra['partner']} "
+                f"is only a bit let down")
     elif event == "end":
         text = f"{deal.a} and {deal.b}'s deal ({deal.describe()}) is over: {deal.ended}"
     elif event == "decline":
@@ -966,6 +1048,9 @@ def deal_message(event: str, deal: Deal, turn: int, **extra: Any) -> dict:
             what = {"peace": "peace", "gang_up": f"gang-up on {deal.against}"}.get(deal.kind, "deal")
             text = (f"{breaker} BREAKS the {what} with {victim} {why}! "
                     f"{victim} swears revenge, and the table trusts {breaker} less.")
+        elif deal.broke_runaway:  # the partner had run far ahead: betrayal, but the table understands
+            text = (f"{breaker} BETRAYS {victim}, who had run far ahead of everyone! "
+                    f"{victim} swears revenge, but the rest of the table doesn't blame {breaker}.")
         else:
             text = (f"{breaker} BREAKS the deal with {victim} by attacking! "
                     f"{victim} swears revenge, and the table trusts {breaker} less.")

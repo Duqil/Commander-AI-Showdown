@@ -27,7 +27,7 @@ from typing import Any
 from showdown.bots.simple_bot import SimpleBot, full_hand_bounce
 from showdown.boys import (bounce, cards, cast_value, colors, combat, commander, facts, mana, milling, redundant,
                            removal, sacrifice, sides, threat, timing)
-from showdown.deals import DEAL_TYPES, GIFT_TEXT, HURT_DAMAGE, PAY_LENGTHS, biggest_threat_card, can_hit, card_of, gift_cards, recurring_gift_cards, removal_cards, removes
+from showdown.deals import DEAL_TYPES, GIFT_TEXT, HURT_DAMAGE, PAY_LENGTHS, biggest_threat_card, can_hit, card_of, lead_ratio, gift_cards, recurring_gift_cards, removal_cards, removes
 
 Features = dict[str, float]
 Decision = dict[str, Any]
@@ -715,6 +715,9 @@ def attack_options(attacker: dict, decision: Decision, ctx: dict[str, Any]) -> t
         deals = decision.get("deals", {})
         if d["name"] in deals.get("protected", []):
             f["attack_breaks_deal"] = 1.0     # we have a deal with them: attacking breaks it
+            if d["name"] in deals.get("runaway_partners", []):
+                # ...but they ran far ahead of everyone: turning on them is believable.
+                f["attack_runaway_partner"] = 1.0
         if d["name"] in deals.get("gang_targets", []):
             f["attack_gang_target"] = 1.0     # we promised to attack them
         elif d["name"] in deals.get("enemy_side", []):
@@ -953,6 +956,8 @@ def target_options(decision: Decision) -> list[Features]:
             "target_commander": _flag(cand.get("commander", False)),
             # Harm aimed at a deal partner or their cards breaks the deal (deals.py).
             "hurt_partner": _flag(harmful and not mine and owner in decision.get("deals", {}).get("protected", [])),
+            # ...a partner who ran far ahead of everyone (betrayal, but believable).
+            "hurt_runaway_partner": _flag(harmful and not mine and owner in decision.get("deals", {}).get("runaway_partners", [])),
             # Its ward asks for more mana than I'd have left: the spell would just be countered.
             "target_ward_unpayable": _flag(harmful and not mine and not is_player and
                                            removal.ward_unpayable(cand, players.get(you, {}),
@@ -1099,6 +1104,31 @@ def offer_whether_options(view: Decision) -> list[Features]:
                                  and not removal_cards(me) and not gift_cards(me)),
     }
     return [no, yes]
+
+
+def leave_options(view: Decision) -> list[Features]:
+    """Our gang-up partner has run far ahead of the table: [stay, leave openly].
+
+    Leaving says so out loud and ends the gang-up with no grudge or revenge,
+    only a little of the partner's trust (deals.DealBook._leave). Staying keeps
+    the deal; betraying them later stays possible (attack_runaway_partner).
+    """
+    state = view["state"]
+    partner = view.get("partner")
+    simple = _simple.leave_deal(view)
+    ratio = lead_ratio(state, partner) if partner else 0.0
+    stay = {"stay_in_deal": 1.0, "simple_prior": _flag(not simple)}
+    leave = {
+        "leave_runaway_partner": 1.0,
+        "simple_prior": _flag(simple),
+        # How far ahead they are: 0 at 1.5x the next player, 1 at 3x or more.
+        "leave_partner_lead": min(1.0, max(0.0, (ratio - 1.5) / 1.5)),
+        # I could die soon: a partner I can't hit isn't much help then.
+        "leave_in_danger": min(threat.danger_to_me(state), 2.0) / 2,
+        # The gang-up's target is the weakest player now: the gang-up is just punching down.
+        "leave_target_weakest": _flag(threat.punching_down(state, state.get("you"), view.get("deal", {}).get("against") or "")),
+    }
+    return [stay, leave]
 
 
 def favour_play_features(option: dict, card: dict, is_land: bool, deals: dict) -> Features:

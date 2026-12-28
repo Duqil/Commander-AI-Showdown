@@ -35,7 +35,7 @@ from showdown.boys.reward import (BROKE_A_DEAL, DAMAGE_TAKEN, GOOD_ANSWER, GOOD_
 from showdown.boys.storage import load_brain, save_brain
 
 HAND_LIMIT = 7  # maximum hand size at the end of your turn
-DEAL_KINDS = {"offer_whether", "offer_type", "offer", "answer"}
+DEAL_KINDS = {"offer_whether", "offer_type", "offer", "answer", "leave"}
 HINT = "simple_prior"  # SimpleBot's pick, as an input (hidden now and then while training: hint_dropout)
 # SHOWDOWN_NO_HINT=1: never show the Boys SimpleBot's pick (replays: how they play on their own).
 NO_HINT = os.environ.get("SHOWDOWN_NO_HINT") == "1"
@@ -688,8 +688,17 @@ class BoyBot(Bot):
             self.accepted[view["offer"]["id"]] = self.steps[-1]  # remembered for deal_broken
         return accept
 
+    def leave_deal(self, view: Decision) -> bool:
+        """Our gang-up partner ran far ahead: leave openly? [stay, leave] (features.leave_options)."""
+        return self._pick("leave", features.leave_options(view)) == 1
+
     def deal_broken(self, deal: dict, breaker: str, player: str) -> None:
         """Politics penalties (see "Politics" in showdown/boys/reward.py)."""
+        if breaker == player and deal.get("broke_runaway"):
+            # We turned on a partner who had run far ahead of the table: a
+            # betrayal in the game (they swear revenge), but no extra cost here
+            # (Adam, 2026-12-28: a believable way out, not a crime).
+            return
         if breaker == player and deal.get("broken_how") == "unpaid" and deal.get("id") in self.offered:
             # We promised a favour and never paid: the offer that made the deal pays.
             self.offered.pop(deal["id"]).deal_bonus += BROKE_A_DEAL
