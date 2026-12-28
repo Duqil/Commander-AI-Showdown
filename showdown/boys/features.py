@@ -684,6 +684,10 @@ def attack_options(attacker: dict, decision: Decision, ctx: dict[str, Any]) -> t
             f["attack_breaks_deal"] = 1.0     # we have a deal with them: attacking breaks it
         if d["name"] in deals.get("gang_targets", []):
             f["attack_gang_target"] = 1.0     # we promised to attack them
+        elif d["name"] in deals.get("enemy_side", []):
+            # A 2v2: they teamed up with our target against us or our partner.
+            # Part of the plan too, so not dodging (Adam, 2026-12-28).
+            f["attack_enemy_side"] = 1.0
         elif gang_open and d.get("is_player") and d["name"] not in deals.get("protected", []):
             # Hitting someone else instead, weighed by how much of my attack this
             # creature is: a little pressure elsewhere is fine, sending the army
@@ -953,6 +957,8 @@ def target_options(decision: Decision) -> list[Features]:
             f["hurt_push_back_target"] = 1.0  # ganging up on us: push back
         if harmful and not mine and owner in deals.get("gang_targets", []):
             f["hurt_gang_target"] = 1.0  # removal on the player we're ganging up on: the plan
+        if harmful and not mine and owner in deals.get("enemy_side", []):
+            f["hurt_enemy_side"] = 1.0  # a 2v2: they teamed up with our target against us
         # Paying a favour we promised (deals.py): harm on X's stuff, or help for our partner.
         owed = deals.get("owed", [])
         # A named removal ("remove Kefka") is only paid by that card.

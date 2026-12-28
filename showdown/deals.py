@@ -264,6 +264,43 @@ class DealBook:
         """Gang members ganging up on this player that it hasn't pushed back against yet."""
         return sorted({r.breaker for r in self.revenge if r.victim == target and not r.done and r.pushback})
 
+    def enemy_side(self, name: str, turn: int) -> list[str]:
+        """Players who joined my gang-up target against me or my partner: a 2v2.
+
+        Say A and B gang up on L, and D then teams up with L against A (or B).
+        Now it's A and B against L and D, so for A and B, D is on the enemy
+        side too, not just L: hitting D is part of the plan, not dodging the
+        promise (Adam, 2026-12-28). It works both ways: for L and D, B is on
+        the enemy side next to A. It lasts as long as both gang-ups do. The
+        gang-up's own target isn't listed here (that's "gang_targets")."""
+        on = [d for d in self.active(turn) if d.kind == "gang_up"]
+        enemies: set[str] = set()
+        for mine in on:
+            if not mine.involves(name) or not mine.against:
+                continue
+            us = {mine.a, mine.b}
+            for theirs in on:
+                if theirs is not mine and theirs.involves(mine.against) and theirs.against in us:
+                    enemies.add(theirs.other(mine.against))
+        return sorted(enemies - {name} - set(self.gang_targets(name, turn)) - self._partners(name, turn))
+
+    def gang_targets(self, name: str, turn: int) -> list[str]:
+        return sorted({d.against for d in self.deals_of(name, turn) if d.against})
+
+    def _partners(self, name: str, turn: int) -> set[str]:
+        return {d.other(name) for d in self.deals_of(name, turn)}
+
+    def two_v_two(self, deal: Deal, turn: int) -> tuple[list[str], list[str]] | None:
+        """The two sides, if this gang-up makes (or answers) a 2v2. Else None."""
+        if deal.kind != "gang_up" or not deal.against:
+            return None
+        for d in self.active(turn):
+            if d is deal or d.kind != "gang_up" or not d.involves(deal.against):
+                continue
+            if d.against in (deal.a, deal.b) and not {d.a, d.b} & {deal.a, deal.b}:
+                return [deal.a, deal.b], [d.a, d.b]
+        return None
+
     def view_for(self, name: str, state: dict) -> dict[str, Any]:
         """What a bot is told about deals (added to its decisions as "deals")."""
         turn = state.get("turn", 0)
@@ -273,7 +310,10 @@ class DealBook:
             # Players I may not attack without breaking a deal:
             "protected": sorted({d.other(name) for d in self.deals_of(name, turn)}),
             # gang_up targets I promised to attack:
-            "gang_targets": sorted({d.against for d in self.deals_of(name, turn) if d.against}),
+            "gang_targets": self.gang_targets(name, turn),
+            # A 2v2: players who teamed up with my gang-up target against me or my
+            # partner. They're on the other side too (see enemy_side).
+            "enemy_side": self.enemy_side(name, turn),
             # Players who broke a deal with me this game (I won't trust them again soon):
             "grudges": sorted(self.grudges.get(name, set())),
             # ...and the ones I haven't paid back yet: one real setback each.
@@ -374,7 +414,8 @@ class DealBook:
                 for member in (deal.a, deal.b):
                     if member not in self.pushback_owed(deal.against):
                         self.revenge.append(Revenge(deal.against, member, deal, pushback=True))
-            messages.append(deal_message("accept", deal, turn))
+            sides = self.two_v_two(deal, turn)
+            messages.append(deal_message("accept", deal, turn, two_v_two=sides))
             messages += broken
         else:
             messages.append(deal_message("decline", deal, turn,
@@ -505,8 +546,10 @@ class DealBook:
         messages = []
         for deal in self.deals_of(attacker, turn):
             victim = deal.other(attacker)
+            # (Hitting the other side of a 2v2 isn't "elsewhere": that's the plan too.)
+            enemies = set(self.enemy_side(attacker, turn))
             elsewhere = sum(power.get(str(cid), 0) for cid, i in (choice or {}).items()
-                            if defenders.get(i) not in (deal.against, victim, None))
+                            if defenders.get(i) not in (deal.against, victim, None) and defenders.get(i) not in enemies)
             if victim in could_hit and victim not in attacked:
                 deal.tested = True
             if deal.against in attacked and victim not in attacked:
@@ -899,6 +942,9 @@ def deal_message(event: str, deal: Deal, turn: int, **extra: Any) -> dict:
         text = f"{deal.a} offers {deal.b} a deal: {deal.describe()}"
     elif event == "accept":
         text = f"{deal.b} accepts {deal.a}'s deal ({deal.describe()})"
+        sides = extra.get("two_v_two")
+        if sides:
+            text += f". That makes it a 2v2: {' and '.join(sides[0])} against {' and '.join(sides[1])}"
     elif event == "kept":
         text = f"{deal.a} and {deal.b} kept their deal ({deal.describe()}) and trust each other more"
     elif event == "end":

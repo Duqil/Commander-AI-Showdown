@@ -259,7 +259,8 @@ class SimpleBot(Bot):
         players = {p["name"]: p for p in decision["state"]["players"]}
         deals = decision.get("deals", {})
         protected = set(deals.get("protected", []))       # players we have a deal with
-        gang_targets = set(deals.get("gang_targets", []))  # players we promised to attack
+        # Players we promised to attack, and in a 2v2 whoever joined them against us.
+        gang_targets = set(deals.get("gang_targets", [])) | set(deals.get("enemy_side", []))
         revenge = set(deals.get("revenge", []))            # broke a deal with us, not paid back yet
         push_back = set(deals.get("push_back", []))        # ganging up on us, not pushed back yet
         sharers = set(deals.get("sharing_with_me", []))     # share their gifts with us: be nice

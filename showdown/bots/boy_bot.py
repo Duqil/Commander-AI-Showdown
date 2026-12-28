@@ -29,7 +29,7 @@ from showdown.bots.base import Bot, Decision, wants_to_give
 from showdown.bots.simple_bot import own_graveyard_pick
 from showdown.boys import block, modes, critic, discard, explain, features, may, order, profile, sacrifice, scry, threat
 from showdown.boys.brain import Step
-from showdown.boys.reward import (BROKE_A_DEAL, DAMAGE_TAKEN, GOOD_ANSWER, GOOD_ANSWER_MIN, OFFER_DECLINED, OFFER_MADE, PARTNER_BROKE_MY_DEAL,
+from showdown.boys.reward import (BROKE_A_DEAL, DAMAGE_TAKEN, GOOD_ANSWER, GOOD_ANSWER_MIN, OFFER_DECLINED, OFFER_MADE, PARTNER_BROKE_MY_DEAL, TWO_V_TWO_HIT,
                                   attack_bonus, creature_value, damage_weight, game_reward,
                                   mulligan_bonus, turn_bonus)
 from showdown.boys.storage import load_brain, save_brain
@@ -117,6 +117,7 @@ class BoyBot(Bot):
         self.lost: dict[int, dict[int, float]] = {}              # turn -> {my creature id: value} that died
         self.attacked: dict[int, set[int]] = {}                  # turn -> ids of my creatures that attacked
         self.hit_weights: dict[int, dict[str, float]] = {}       # turn -> damage weight per opponent
+        self.two_v_two: dict[int, set[str]] = {}                 # turn -> the other side of a 2v2 I was in
         # Damage I take (reward.py, "Damage you take"): my own turns so far, and
         # {my own turn: life I lost on other players' turns after it, until my next turn}.
         self.my_turns: list[int] = []
@@ -620,6 +621,9 @@ class BoyBot(Bot):
         self.hit_weights[state.get("turn", 0)] = {
             p["name"]: damage_weight(threat.threat_rank(state, p["name"]))
             for p in state.get("players", []) if p["name"] != state.get("you") and not p.get("lost")}
+        deals = decision.get("deals", {})
+        if deals.get("enemy_side"):  # in a 2v2: hits on the other side pay a bit extra (reward.TWO_V_TWO_HIT)
+            self.two_v_two[state.get("turn", 0)] = set(deals["enemy_side"]) | set(deals.get("gang_targets", []))
         return attacks
 
     # --- deals -------------------------------------------------------------------------
@@ -698,13 +702,17 @@ class BoyBot(Bot):
         if step.attacker not in self.attacked.get(step.turn, set()):
             return 0.0  # stayed home: nothing gained, nothing lost
         weights = self.hit_weights.get(step.turn, {})
-        damage, hit = 0.0, set()
+        damage, hit, team_damage = 0.0, set(), 0
+        foes = self.two_v_two.get(step.turn, set())
         for (turn, cid, target), n in self.combat_hits.items():
             if turn == step.turn and cid == step.attacker:
                 damage += n * weights.get(target, 1.0)
                 hit.add(target)
+                if target in foes:
+                    team_damage += n
         knockouts = len(hit & self.knocked_out.get(step.turn, set()))
-        return attack_bonus(damage, knockouts, self.lost.get(step.turn, {}).get(step.attacker, 0.0))
+        return (attack_bonus(damage, knockouts, self.lost.get(step.turn, {}).get(step.attacker, 0.0))
+                + TWO_V_TWO_HIT * team_damage)
 
     def game_over(self, result: dict, player: str) -> None:
         players = result.get("players", [])
@@ -757,5 +765,6 @@ class BoyBot(Bot):
         self.offer_steps = []
         self.offered = {}
         self.combat_hits, self.knocked_out, self.lost, self.attacked, self.hit_weights = {}, {}, {}, {}, {}
+        self.two_v_two = {}
         self.my_turns, self.taken, self.answers = [], {}, {}
         self.activations, self.no_change, self.last_activation, self.activation_turn = {}, {}, None, -1

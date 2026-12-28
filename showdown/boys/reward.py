@@ -165,6 +165,24 @@ OFFER_MADE = -0.02
 OFFER_DECLINED = -0.05
 
 
+# --- A 2v2 ------------------------------------------------------------------------
+#
+# Adam (2026-12-28) likes 2v2s: A and B gang up on L, then D teams up with L
+# against one of them, and now it's two against two. Both sides then see the
+# whole other side as the enemy (deals.DealBook.enemy_side), not just the one
+# player their own deal names. Starting likings alone wear off (by Prime-c63
+# attack_gang_target and attack_push_back had both turned negative), so this
+# is a lasting reward, paid in every game, for an interesting scenario rather
+# than a penalty for a ruthless one:
+#
+#   TWO_V_TWO_HIT   per point of combat damage an attacking creature deals to
+#                   anyone on the other side of a 2v2 I'm in (my gang-up's
+#                   target or whoever joined them against us). Goes to that
+#                   creature's attack choice, on top of the usual damage
+#                   reward. Half of DAMAGE: a nudge, not a new game plan.
+TWO_V_TWO_HIT = 0.005
+
+
 # A creature's value is about 1 (a token) to 7 (a big spell): a 3-mana creature
 # that dies costs about as much as 4-5 points of damage to an average opponent earn.
 CREATURE_LOST = -0.015
