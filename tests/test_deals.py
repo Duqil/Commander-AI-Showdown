@@ -1117,3 +1117,21 @@ class TwoVTwoTest(unittest.TestCase):
         step = Step("attack", [{"stay_home": 1.0}], [1.0], picked=0)
         step.turn, step.attacker = 9, 7
         self.assertAlmostEqual(boy._attack_bonus(step), 4 * DAMAGE + 4 * TWO_V_TWO_HIT)
+
+    def test_leader_hits_do_not_earn_both_bonuses(self):
+        from showdown.boys.brain import Step
+        from showdown.boys.reward import DAMAGE, GANG_HIT_LEADER, TWO_V_TWO_HIT
+        from showdown.bots.boy_bot import BoyBot
+        boy = BoyBot("two-v-two-test", learn=False)
+        boy.two_v_two[9] = {"3-C", "4-D"}
+        boy.gang_leader[9] = "3-C"
+        boy.attacked[9] = {7, 8}
+        boy.hit_weights[9] = {"3-C": 1.0, "4-D": 1.0}
+        boy.combat_hits[(9, 7, "3-C")] = 4
+        boy.combat_hits[(9, 8, "4-D")] = 2
+        at_leader = Step("attack", [{"stay_home": 1.0}], [1.0], picked=0)
+        at_leader.turn, at_leader.attacker = 9, 7
+        at_joiner = Step("attack", [{"stay_home": 1.0}], [1.0], picked=0)
+        at_joiner.turn, at_joiner.attacker = 9, 8
+        self.assertAlmostEqual(boy._attack_bonus(at_leader), 4 * DAMAGE + 4 * GANG_HIT_LEADER)
+        self.assertAlmostEqual(boy._attack_bonus(at_joiner), 2 * DAMAGE + 2 * TWO_V_TWO_HIT)
