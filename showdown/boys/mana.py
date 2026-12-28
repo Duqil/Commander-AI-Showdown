@@ -36,13 +36,13 @@ def enters_tapped(card: dict) -> bool:
 
 # "Sacrifice it: search your library for a land, put it onto the battlefield tapped"
 # (Evolving Wilds and the like): no mana this turn either, so it counts as a tapped land.
-_FETCHES_TAPPED = re.compile(r"sacrifice[^:]*: search your library for [^.]*land[^.]*onto the battlefield tapped", re.I)
+FETCHES_TAPPED = re.compile(r"sacrifice[^:]*: search your library for [^.]*land[^.]*onto the battlefield tapped", re.I)
 
 
 def slow_land(card: dict) -> bool:
     """A land that gives no mana the turn it's played: enters tapped, or
     fetches a land that enters tapped."""
-    return enters_tapped(card) or bool(_FETCHES_TAPPED.search(card.get("oracle", "") or ""))
+    return enters_tapped(card) or bool(FETCHES_TAPPED.search(card.get("oracle", "") or ""))
 
 
 def makes_mana(card: dict) -> bool:

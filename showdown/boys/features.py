@@ -227,7 +227,7 @@ def play_options(decision: Decision) -> list[Features]:
             "respond_to_stack": _flag(stack and not when["opponent_on_stack"]),
             # Look-ahead (bridge WhatIf.java): how much better the board is
             # after this play than after passing, by Forge's simulator.
-            **what_if_features(option),
+            **fetch_timing_features(option, card, is_ability, when),
             **ability_impact_features(option),
             "simple_prior": _flag(simple_pick == option["index"]),
             # My commander: what it's good for, crossed with the situation (commander.py).
@@ -296,6 +296,39 @@ def play_options(decision: Decision) -> list[Features]:
 # this, a gain of 1.0 is roughly "a good creature's worth".
 WHAT_IF_SCALE = 200.0
 WHAT_IF_CAP = 3.0
+
+
+def fetch_can_wait(option: dict, card: dict, is_ability: bool, when: dict) -> bool:
+    """A land's "sacrifice it: search for a land, put it onto the battlefield
+    tapped" ability (Evolving Wilds, Myriad Landscape), used before the end
+    step of the player just before me. The fetched land arrives tapped, so it
+    gives no mana before my next turn either way: waiting until that end step
+    costs nothing and keeps the mana up until then (for an instant that shows
+    up, or just a bluff). Adam's replay notes, 2026-12-28: Riku cracked Myriad
+    Landscape in answer to Terra's spell and tapped out for nothing."""
+    if not is_ability or "Land" not in card.get("type", "") or when["end_step_before_mine"]:
+        return False
+    text = option.get("description", "") or ""
+    return bool(mana.FETCHES_TAPPED.search(text) or mana.FETCHES_TAPPED.search(card.get("oracle", "") or ""))
+
+
+def fetch_timing_features(option: dict, card: dict, is_ability: bool, when: dict) -> Features:
+    """The look-ahead (what_if_features), plus the timing of fetch abilities.
+
+    fetch_can_wait: a mild, learnable dislike (brain.py) for cracking a fetch
+      before the last useful moment (fetch_can_wait above).
+    what_if_gain_can_wait: the look-ahead compares "crack it now" with "never
+      crack it", so it sees a big gain (more lands) that waiting would get
+      just as well. For a fetch that can wait, that gain goes to its own
+      input, which starts at 0, and Prime learns how much it is worth.
+    """
+    feats = what_if_features(option)
+    if not fetch_can_wait(option, card, is_ability, when):
+        return feats
+    feats["fetch_can_wait"] = 1.0
+    if "what_if_gain" in feats:
+        feats["what_if_gain_can_wait"] = feats.pop("what_if_gain")
+    return feats
 
 
 def what_if_features(option: dict) -> Features:
