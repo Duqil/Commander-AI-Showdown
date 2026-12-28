@@ -353,3 +353,32 @@ should team up too (at least a 2v2).**
   `type_gang_vs_kingmaker` (+1.0 each). It also counts as a reason to offer
   (no `offer_no_reason`).
 - All of these are learnable starting likings, not bans.
+
+### A lasting cost, not just a starting dislike (2026-12-27)
+
+Starting likings wear off. Prime learned his way back to teaming up with
+the leader twice: by Prime-c61 "offer a gang-up to the leader" was +2.35
+(from -0.34 in c50) and the far-ahead dislike had worn down from -4 to -2,
+because nothing in his rewards pushed back. Now something does, in every
+game (`showdown/boys/reward.py`, "Teaming up with the leader"):
+
+| Reward | Goes to | Why |
+|---|---|---|
+| `GANG_WITH_LEADER` (-0.05) + `GANG_WITH_LEADER_LEAD` (-0.15) x lead | the "which deal" choice of a gang-up offered to the table's leader, and the "accept" of a gang-up the leader offered | -0.05 when it's close at the top, up to -0.2 for a runaway leader |
+| `GANG_HIT_LEADER` (+0.005 per point) | an attack choice whose creature hit the leader while I had a gang-up against them | keeping the promise against the leader pays a bit extra |
+
+"The leader" is `threat.table_lead`'s top player, and never me: when I lead,
+a gang-up with the next player isn't kingmaking. It's also free when the
+other two players already have a gang-up together: then the leader and I are
+the two left out, and teaming up makes it a 2v2. Except when the leader is a
+runaway (`features.runaway_leader`, 1.5x the next threat): then the cost stays,
+so the fourth player leans toward joining the other two instead (a 1v3, made of
+two pair gang-ups against the same player; there is no 3-player deal). (The other 2v2, where the
+leader is in the first gang-up and the two left out team up against them,
+never costs anything: neither partner is the leader.) Still not a ban: a gang-up
+with the leader that wins the game can be worth more than its cost.
+
+`scripts/reset_leader_gangups.py` puts the leader-related gang-up weights
+(and the two "leader is in a gang-up without me, answer it" offer weights)
+back at their starting values once (dry run first, `--apply` to write, with
+a backup), so the old habit doesn't have to be unlearned first.
