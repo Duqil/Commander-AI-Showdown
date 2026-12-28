@@ -402,6 +402,9 @@ class SimpleBot(Bot):
             return {"type": "peace", "to": leader["name"], "rounds": 2}  # we're ahead: keep the strongest off us
         return {"type": "gang_up", "to": ranked[1]["name"], "against": leader["name"], "rounds": 2}
 
+    def leave_deal(self, view: Decision) -> bool:
+        return True  # our partner ran far ahead: say so and leave, no betrayal needed
+
     def answer_deal(self, view: Decision) -> bool:
         offerer = view["offer"]["a"]
         trust = view["deals"]["trust"].get(offerer, 1.0)

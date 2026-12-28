@@ -50,6 +50,8 @@ LABELS = {
     "attack_last_creatures_at_risk": "one of my last creatures could die",
     "stay_home": "staying home",
     "hurt_partner": "hurts a deal partner",
+    "attack_runaway_partner": "the partner who ran far ahead",
+    "hurt_runaway_partner": "the partner who ran far ahead",
     "target_ward_unpayable": "ward I can't pay",
     "target_commander": "a commander",
     "mode_lasting": "lasting value",

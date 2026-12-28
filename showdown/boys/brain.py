@@ -242,6 +242,10 @@ DEFAULT_WEIGHTS = {"simple_prior": 2.0, "attack_zero_power": -3.0, "forge_sugges
                    # A 2v2 (deals.enemy_side): the player who joined our target against us
                    # or our partner. A mild start; the lasting pull is reward.TWO_V_TWO_HIT.
                    "attack_enemy_side": 0.5, "hurt_enemy_side": 0.5,
+                   # A partner who ran far ahead of the table (deals.runaway, Adam 2026-12-28):
+                   # leaving openly starts a little liked; turning on them makes up for the
+                   # starting dislike of breaking a deal (-1 / -3), so it's a real option.
+                   "leave_runaway_partner": 0.5, "attack_runaway_partner": 1.0, "hurt_runaway_partner": 1.0,
                    "target_leader_bad_block": -2.0,
                    "wipe_hits_nothing": -2.0,
                    # A bounce land that makes me discard, when another land would do.

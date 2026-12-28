@@ -195,6 +195,13 @@ class Bot:
         """Someone offers you view["offer"]. Return True to accept."""
         return False
 
+    def leave_deal(self, view: Decision) -> bool:
+        """Start of your turn: your gang-up partner view["partner"] has run far
+        ahead of everyone. Leave the gang-up openly (True)? No grudge, no
+        revenge, only a little of their trust. (Or stay, and maybe betray them
+        later, with the usual consequences.) view["deal"] is the deal."""
+        return False
+
     def offer_answered(self, deal: dict, accepted: bool) -> None:
         """The deal this bot just offered was accepted (True) or declined.
 

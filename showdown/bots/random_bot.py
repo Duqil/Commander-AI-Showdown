@@ -45,3 +45,6 @@ class RandomBot(Bot):
 
     def answer_deal(self, view: Decision) -> bool:
         return self.rng.random() < 0.5
+
+    def leave_deal(self, view: Decision) -> bool:
+        return self.rng.random() < 0.5
