@@ -164,6 +164,9 @@ DEFAULT_WEIGHTS = {"simple_prior": 2.0, "attack_zero_power": -3.0, "forge_sugges
                    # Adam 2026-12-28): its own learnable number, so a smart hold
                    # and an empty pass no longer share the credit.
                    "pass_with_nothing_to_hold": -1.5,
+                   # Passing my second main phase with more than 7 cards: per card that
+                   # gets discarded at the end of my turn, up to 3 (mana.discard_on_pass).
+                   "pass_will_discard": -1.0,
                    # Engine first (mana.combo_timing_features, Adam 2026-12-07): cast
                    # what powers up my spells before those spells.
                    "engine_first_fits": 1.0, "fuel_before_engine_fits": -1.0,
