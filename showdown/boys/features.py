@@ -637,6 +637,11 @@ def attack_context(decision: Decision) -> dict[str, Any]:
         "state": state,
         "players": players,
         "leader": threat.leader(state),
+        # I'm the biggest threat at the table myself (Adam 2027-01-01): then the
+        # "leader" above is the table's second-biggest, and hitting weaker players
+        # is less of a problem. Learnable through the i_lead_* inputs below.
+        "i_lead": threat.i_lead(state),
+        "opponents": len(threat.opponents(state)),
         "danger": min(threat.danger_to_me(state), 2.0) / 2,
         "my_life": threat.me(state).get("life", threat.STARTING_LIFE),
         "total_power": total_power,
@@ -759,9 +764,18 @@ def attack_options(attacker: dict, decision: Decision, ctx: dict[str, Any]) -> t
             at_risk = bad_block or double_block
             outnumber = ctx["attackers"] - len(blockers)  # more attackers than blockers: some get through
             life = target.get("life", threat.STARTING_LIFE)
+            rank = threat.threat_rank(ctx["state"], d["name"])
             f.update({
                 "target_is_leader": _flag(d["name"] == ctx["leader"]),
-                "target_threat_rank": threat.threat_rank(ctx["state"], d["name"]),  # 0 = biggest threat
+                "target_threat_rank": rank,  # 0 = biggest threat
+                # The smallest threat of three: "save the weakest for last" (Adam
+                # 2027-01-01). With the two inputs above, the Boy can like the top
+                # two about the same and the weakest less (a straight line can't).
+                "target_is_weakest": _flag(ctx.get("opponents", 0) >= 3 and rank >= 1.0),
+                # The same two, only while I lead the table myself: then going
+                # after weaker players can be fine (they aren't about to win).
+                "i_lead_target_threat_rank": rank if ctx.get("i_lead") else 0.0,
+                "i_lead_target_is_leader": _flag(ctx.get("i_lead", False) and d["name"] == ctx["leader"]),
                 "target_life": life / threat.STARTING_LIFE,
                 "target_low_life": _flag(life <= 10),
                 "target_killable": _flag(threat.can_kill(target, ctx["total_power"])),

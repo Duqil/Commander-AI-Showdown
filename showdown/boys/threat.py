@@ -219,6 +219,19 @@ def table_lead(state: State) -> tuple[str | None, float]:
     return alive[0]["name"], min(1.0, max(0.0, (ratio - 1.1) / 0.9))
 
 
+def i_lead(state: State) -> bool:
+    """Am I the biggest threat at the whole table (with two or more opponents left)?
+
+    Same ranking as threat_rank, with me in it. When I lead, my biggest threat
+    is the table's second-biggest, and hitting weaker players is less of a
+    problem: they aren't the ones about to run away with the game.
+    """
+    opps = opponents(state)
+    if len(opps) < 2:
+        return False
+    return threat_score(me(state)) > max(threat_score(p) for p in opps)
+
+
 def punching_down(state: State, offerer: str, against: str) -> bool:
     """Would ganging up on ``against`` pick on the weakest player at the table?
 

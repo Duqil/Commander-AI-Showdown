@@ -177,6 +177,7 @@ class BoyBot(Bot):
         me = prev["you"]
         before = {p["name"]: p for p in prev["players"]}
         effects = self.turn_effects.setdefault(prev.get("turn", 0), [0, 0, 0, 0])
+        leading = threat.i_lead(prev)
         for p in state["players"]:
             old = before.get(p["name"])
             if old is None or old.get("lost"):
@@ -188,7 +189,7 @@ class BoyBot(Bot):
             # Damage to a big threat counts more (reward.damage_weight).
             lost = max(0, old.get("life", 0) - p.get("life", 0))
             if lost:
-                effects[0] += lost * damage_weight(threat.threat_rank(prev, p["name"]))
+                effects[0] += lost * damage_weight(threat.threat_rank(prev, p["name"]), leading)
             if p.get("lost"):
                 effects[1] += 1
                 self.knocked_out.setdefault(prev.get("turn", 0), set()).add(p["name"])
@@ -637,8 +638,9 @@ class BoyBot(Bot):
                 self.attacked.setdefault(step.turn, set()).add(attacker["id"])
                 ctx["tax_left"] -= features.attack_tax(attacker, target)  # mana left for the next ones
         state = decision["state"]
+        leading = threat.i_lead(state)
         self.hit_weights[state.get("turn", 0)] = {
-            p["name"]: damage_weight(threat.threat_rank(state, p["name"]))
+            p["name"]: damage_weight(threat.threat_rank(state, p["name"]), leading)
             for p in state.get("players", []) if p["name"] != state.get("you") and not p.get("lost")}
         top, _ = threat.table_lead(state)
         if top is not None and top != state.get("you") and top in decision.get("deals", {}).get("gang_targets", []):
