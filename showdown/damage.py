@@ -25,7 +25,7 @@ everyone has had one turn.
 It also watches healing (Adam 2027-01-01: a deck that gains life every round,
 like Garnet, looked no more dangerous than one that simply wasn't hit). Forge
 logs every life change as
-    Life: 4-Garnet 31 > 35
+    Life: Life: 4-Garnet 31 > 35
 and each rise counts as healing (lifelink, "you gain 4 life", drains, and a
 life swap that leaves you higher). Healing comes in bursts, so it is summed
 over the last TWO rounds:
@@ -43,8 +43,9 @@ DAMAGE_LINE = re.compile(
     r"(?P<kind>non-combat |combat )?damage to (?P<target>.+?)\.$"
 )
 
-# Life: 4-Garnet 31 > 35  (name, life before, life after)
-LIFE_LINE = re.compile(r"^Life: (?P<player>.+) (?P<before>-?\d+) > (?P<after>-?\d+)$")
+# Life: 4-Garnet 31 > 35  (name, life before, life after). The live feed puts
+# the category in front once more ("Life: Life: 4-Garnet 31 > 35"), saved games don't.
+LIFE_LINE = re.compile(r"^(?:Life: )+(?P<player>.+) (?P<before>-?\d+) > (?P<after>-?\d+)$")
 
 ZONES = ("battlefield", "graveyard", "command", "exile")
 HEAL_ROUNDS = 2  # healing is bursty: look back two rounds, not one

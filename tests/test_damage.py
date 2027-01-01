@@ -91,7 +91,7 @@ class DamageTrackerTest(unittest.TestCase):
         tracker.annotate(kuja_table(turn=3))
         tracker.see_log("Life: 3-C 30 > 36")      # turn 3: more than two rounds ago at turn 11
         tracker.annotate(kuja_table(turn=4))
-        tracker.see_log("Life: 3-C 36 > 40")
+        tracker.see_log("Life: Life: 3-C 36 > 40")  # as the live feed sends it
         tracker.see_log("Life: 3-C 40 > 37")      # losing life isn't negative healing
         tracker.see_log("Life: 2-B 40 > 43")
         state = kuja_table(turn=11)
