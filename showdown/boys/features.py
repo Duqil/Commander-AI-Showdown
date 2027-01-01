@@ -41,6 +41,11 @@ def _flag(condition: bool) -> float:
     return 1.0 if condition else 0.0
 
 
+def heal_input(player: dict) -> float:
+    """How much a player healed lately, 0..1 (20 life in the last two rounds = 1)."""
+    return min(threat.recent_life_gain(player), threat.HEAL_CAP) / threat.HEAL_CAP
+
+
 # ----------------------------------------------------------------------------
 # Mulligan: two options, keep (index 0) or mulligan (index 1)
 # ----------------------------------------------------------------------------
@@ -796,6 +801,9 @@ def attack_options(attacker: dict, decision: Decision, ctx: dict[str, Any]) -> t
                 "attack_last_creatures_at_risk": _flag(at_risk and ctx["my_creatures"] <= 2),
                 "target_weak": _flag(threat.board_power(target) == 0),  # not a threat right now
             })
+            # They have been gaining life lately (0..1, 20 life = 1). Starts at 0:
+            # the Boy learns how much a healer should draw his attacks (Adam 2027-01-01).
+            f["target_recent_heal"] = heal_input(target)
         feats.append(f)
         targets.append(index)
     return feats, targets
@@ -1010,8 +1018,11 @@ def target_options(decision: Decision) -> list[Features]:
             life = cand.get("life", threat.STARTING_LIFE)
             f["target_player_life"] = life / threat.STARTING_LIFE
             f["target_player_low_life"] = _flag(life <= 10)
+            f["target_player_recent_heal"] = heal_input(cand)
         elif not is_player and not mine and owner in players:
             f["target_owner_threat_rank"] = threat.threat_rank(state, owner)
+            # Their owner has been gaining life: spells can slow a healer down too.
+            f["target_owner_recent_heal"] = heal_input(players[owner])
         # Harm aimed at someone who broke a deal with us: that's revenge
         # (one real setback, see showdown/deals.py). Starts liked (brain.py).
         deals = decision.get("deals", {})
