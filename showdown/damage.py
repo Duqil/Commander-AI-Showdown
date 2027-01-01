@@ -21,6 +21,15 @@ last round's damage into the game state the bots see:
 
 "The last round" is the last N turns, where N is the number of players, so
 everyone has had one turn.
+
+It also watches healing (Adam 2027-01-01: a deck that gains life every round,
+like Garnet, looked no more dangerous than one that simply wasn't hit). Forge
+logs every life change as
+    Life: 4-Garnet 31 > 35
+and each rise counts as healing (lifelink, "you gain 4 life", drains, and a
+life swap that leaves you higher). Healing comes in bursts, so it is summed
+over the last TWO rounds:
+    player["recent_life_gain"]   life this player gained in the last two rounds
 """
 
 from __future__ import annotations
@@ -34,7 +43,11 @@ DAMAGE_LINE = re.compile(
     r"(?P<kind>non-combat |combat )?damage to (?P<target>.+?)\.$"
 )
 
+# Life: 4-Garnet 31 > 35  (name, life before, life after)
+LIFE_LINE = re.compile(r"^Life: (?P<player>.+) (?P<before>-?\d+) > (?P<after>-?\d+)$")
+
 ZONES = ("battlefield", "graveyard", "command", "exile")
+HEAL_ROUNDS = 2  # healing is bursty: look back two rounds, not one
 
 
 @dataclass
@@ -51,12 +64,18 @@ class DamageTracker:
         self.turn = 0
         self.hits: list[Hit] = []
         self.controllers: dict[int, str] = {}  # card id -> who controls (or last controlled) it
+        self.gains: list[tuple[int, str, int]] = []  # (turn, player, life gained)
 
     def see_log(self, line: str) -> None:
         m = DAMAGE_LINE.match(line)
         if m:
             self.hits.append(Hit(self.turn, int(m["id"]), m["target"], int(m["amount"]),
                                  combat=m["kind"] == "combat "))
+            return
+        if line.startswith("Life: "):  # cheap check first: most lines aren't about life
+            m = LIFE_LINE.match(line)
+            if m and int(m["after"]) > int(m["before"]):
+                self.gains.append((self.turn, m["player"], int(m["after"]) - int(m["before"])))
 
     def annotate(self, state: dict) -> None:
         """Add recent damage to ``state`` (in place), for the bots to read."""
@@ -68,6 +87,11 @@ class DamageTracker:
         # Forget hits from before the last round.
         window = max(1, len(players))
         self.hits = [h for h in self.hits if h.turn > self.turn - window]
+        self.gains = [g for g in self.gains if g[0] > self.turn - HEAL_ROUNDS * window]
+        healed: dict[str, int] = {n: 0 for n in names}
+        for _, who, amount in self.gains:
+            if who in healed:
+                healed[who] += amount
 
         to: dict[str, dict[str, int]] = {n: {} for n in names}
         by_card: dict[int, int] = {}
@@ -84,6 +108,7 @@ class DamageTracker:
 
         for p in players:
             p["recent_damage_to"] = to[p["name"]]
+            p["recent_life_gain"] = healed[p["name"]]
             p["combat_hits"] = [[t, cid, target, n] for (t, cid, target), n in combat[p["name"]].items()]
             for card in p.get("battlefield", []):
                 card["recent_damage"] = by_card.get(card.get("id"), 0)

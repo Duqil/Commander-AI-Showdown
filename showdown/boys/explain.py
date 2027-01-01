@@ -36,6 +36,7 @@ LABELS = {
     "target_threat_rank": "further down the threat list",
     "target_killable": "can be finished off",
     "target_low_life": "low on life",
+    "target_recent_heal": "has been gaining life",
     "target_bad_block": "a blocker would kill it",
     "target_trade_block": "a blocker would trade with it",
     "target_double_block": "two blockers would kill it",

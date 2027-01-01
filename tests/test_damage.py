@@ -85,6 +85,39 @@ class DamageTrackerTest(unittest.TestCase):
         self.assertEqual(state["players"][3]["combat_hits"], [[10, 30, "2-B", 7]])
         self.assertEqual(state["players"][1]["combat_hits"], [])
 
+    def test_healing_over_the_last_two_rounds(self):
+        """Every rise in life counts as healing, for two rounds (8 turns with 4 players)."""
+        tracker = DamageTracker()
+        tracker.annotate(kuja_table(turn=3))
+        tracker.see_log("Life: 3-C 30 > 36")      # turn 3: more than two rounds ago at turn 11
+        tracker.annotate(kuja_table(turn=4))
+        tracker.see_log("Life: 3-C 36 > 40")
+        tracker.see_log("Life: 3-C 40 > 37")      # losing life isn't negative healing
+        tracker.see_log("Life: 2-B 40 > 43")
+        state = kuja_table(turn=11)
+        tracker.annotate(state)
+        by_name = {p["name"]: p["recent_life_gain"] for p in state["players"]}
+        self.assertEqual(by_name, {"1-A": 0, "2-B": 3, "3-C": 4, "4-D": 0})
+        state = kuja_table(turn=12)             # turn 4 is now too old as well
+        tracker.annotate(state)
+        self.assertEqual(state["players"][2]["recent_life_gain"], 0)
+
+    def test_healing_is_a_small_capped_threat(self):
+        state = kuja_table()
+        plain = threat.threat_score(state["players"][2])
+        state["players"][2]["recent_life_gain"] = 8
+        self.assertAlmostEqual(threat.threat_score(state["players"][2]) - plain, 2.0)  # 4 life = 1 power
+        state["players"][2]["recent_life_gain"] = 100   # one huge heal (a life swap)
+        self.assertAlmostEqual(threat.threat_score(state["players"][2]) - plain, 5.0)  # capped
+        self.assertEqual(threat.leader(state), "4-D")   # still behind the 5/5
+
+    def test_attack_and_spell_targets_see_healing(self):
+        state = kuja_table()
+        state["players"][2]["recent_life_gain"] = 10
+        self.assertEqual(features.heal_input(state["players"][2]), 0.5)
+        self.assertEqual(features.heal_input(state["players"][3]), 0.0)
+        self.assertEqual(features.heal_input(state["players"][0] | {"recent_life_gain": 50}), 1.0)
+
 
 if __name__ == "__main__":
     unittest.main()

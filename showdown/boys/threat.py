@@ -39,6 +39,21 @@ def recent_damage_to(player: Player, target: str) -> int:
     return player.get("recent_damage_to", {}).get(target, 0)
 
 
+# Healing as a threat (Adam 2027-01-01): a player who keeps gaining life is
+# hard to finish, even when their life total looks ordinary. A small nudge:
+# every 4 life healed in the last two rounds counts like 1 power on the board,
+# at most 5 (20 life healed), so one big heal can't make a harmless player
+# the top threat. The Boys also see the healing directly as an input and
+# learn for themselves how much it matters (features.py, *_recent_heal).
+HEAL_WEIGHT = 0.25
+HEAL_CAP = 20
+
+
+def recent_life_gain(player: Player) -> int:
+    """Life this player gained in the last two rounds (see showdown/damage.py)."""
+    return player.get("recent_life_gain", 0)
+
+
 def damage_output(player: Player) -> int:
     """How hard this player hits: their creatures' power, or the most damage
     they actually dealt one opponent in the last round, whichever is bigger.
@@ -129,7 +144,8 @@ def threat_score(player: Player) -> float:
         really dealt last round if that's more (catches pingers and drains),
       * other non-land permanents (artifacts, enchantments, planeswalkers),
       * cards in hand (more options next turn),
-      * life (a healthy player is harder to get rid of).
+      * life (a healthy player is harder to get rid of),
+      * recent healing: a small nudge, at most 5 (see HEAL_WEIGHT).
     """
     if player.get("lost"):
         return 0.0
@@ -138,6 +154,7 @@ def threat_score(player: Player) -> float:
         + 0.5 * nonland_permanents(player)
         + 0.5 * player.get("hand_size", len(player.get("hand", [])))
         + 0.1 * player.get("life", STARTING_LIFE)
+        + HEAL_WEIGHT * min(recent_life_gain(player), HEAL_CAP)
     )
 
 
