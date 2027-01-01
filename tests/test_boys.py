@@ -64,6 +64,21 @@ class ThreatTest(unittest.TestCase):
         self.assertTrue(threat.can_kill({"life": 4}, 5))
         self.assertFalse(threat.can_kill({"life": 40}, 5))
 
+    def test_i_lead(self):
+        self.assertFalse(threat.i_lead(table()))               # B's big board leads
+        state = table()
+        state["players"][0]["battlefield"] = [creature(1, 9), creature(2, 9)]
+        self.assertTrue(threat.i_lead(state))
+        state["players"][2]["lost"] = state["players"][3]["lost"] = True
+        self.assertFalse(threat.i_lead(state))                 # one opponent left: nobody to compare
+
+    def test_damage_weight_by_rank(self):
+        from showdown.boys.reward import damage_weight
+        # Not leading: the top two pay about the same, the weakest little.
+        self.assertEqual([round(damage_weight(r), 2) for r in (0.0, 0.5, 1.0)], [1.5, 1.35, 0.4])
+        # Leading: my biggest threat still pays most, weaker players pay more than before.
+        self.assertEqual([round(damage_weight(r, True), 2) for r in (0.0, 0.5, 1.0)], [1.5, 1.0, 0.75])
+
     def test_lost_players_are_ignored(self):
         state = table()
         state["players"][1]["lost"] = True
@@ -124,8 +139,21 @@ class FeatureTest(unittest.TestCase):
         self.assertEqual(feats[2]["target_killable"], 1.0)     # C at 4 life, we have 5 power
         self.assertEqual(feats[2]["target_weak"], 1.0)         # C has no creatures
         self.assertEqual(feats[1]["target_bad_block"], 1.0)    # B's 6/6 eats our 3/3
+        self.assertEqual(feats[2]["target_is_weakest"], 1.0)   # C: smallest threat of three
+        self.assertEqual(feats[1]["target_is_weakest"], 0.0)
+        self.assertEqual(feats[2]["i_lead_target_threat_rank"], 0.0)  # A doesn't lead
         # SimpleBot finishes off a player it can kill (C at 4 life), so its prior points at C.
         self.assertEqual(feats[2]["simple_prior"], 1.0)
+
+    def test_attack_features_when_i_lead(self):
+        state = table()
+        state["players"][0]["battlefield"] = [creature(1, 9), creature(2, 9)]
+        decision = attack_decision(state)
+        ctx = features.attack_context(decision)
+        feats, _ = features.attack_options(decision["attackers"][0], decision, ctx)
+        self.assertEqual(feats[1]["i_lead_target_is_leader"], 1.0)    # B: my biggest threat
+        self.assertEqual(feats[2]["i_lead_target_threat_rank"], 1.0)  # C: bottom of the list
+        self.assertEqual(feats[2]["target_is_weakest"], 1.0)
 
     def test_blocker_features(self):
         decision = attack_decision()
@@ -707,9 +735,9 @@ class BoyBotTest(unittest.TestCase):
         after["players"][3]["life"] = 20       # D took 5
         bot.choose_play({"state": after, "options": []})
         bot.game_over({"winner": "2-B", "players": after["players"]}, "1-A")
-        # 9 damage, weighted by threat: C was the smallest threat (4 x 0.5),
-        # D the middle one of three (5 x 1.0). Hitting the leader B would count x1.5.
-        self.assertEqual(bot.result["damage"], 7)
+        # 9 damage, weighted by threat: C was the smallest threat (4 x 0.4),
+        # D the middle one of three (5 x 1.35). Hitting the leader B would count x1.5.
+        self.assertEqual(bot.result["damage"], 8.35)
         self.assertEqual(bot.result["knockouts"], 1)
 
     def test_each_attack_gets_only_its_own_damage(self):

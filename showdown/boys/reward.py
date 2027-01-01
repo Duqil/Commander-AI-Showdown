@@ -11,14 +11,15 @@ loss where you outlived two opponents scores better than dying first.
 On top of that, each *turn of your own* earns a small bonus for what you did
 to your opponents during it:
 
-    each point of damage to opponents   +0.01, times 0.5 to 1.5 (see below)
+    each point of damage to opponents   +0.01, times 0.4 to 1.5 (see below)
     each opponent knocked out           +0.3
     each card you draw                  +0.01   (more cards = more options)
     each card thrown away to hand size  -0.03   (ending a turn with 8+ cards)
 
 Damage counts more against a big threat: x1.5 against the most threatening
-opponent, x0.5 against the least, in between for the rest (threat.threat_rank,
-judged before the attack). Before this, every point counted the same, and the
+opponent, x1.35 against the second, x0.4 against the least (threat.threat_rank,
+judged before the attack). When I lead the table myself it's x1.5 / x1.0 /
+x0.75 instead (see DAMAGE_BY_RANK). Before this, every point counted the same, and the
 Boys learned to pile onto the weakest player (no blockers, easy damage) while
 the leader ran away. Knockouts still count in full: finishing a player off is
 worth it whoever they are.
@@ -33,7 +34,7 @@ at the leader was praised for the damage its teammates did, and the Boys kept
 throwing small creatures into blockers that killed them. Now each attack
 choice gets only:
 
-    the combat damage that creature dealt to players     (times 0.5 to 1.5, as above)
+    the combat damage that creature dealt to players     (times 0.4 to 1.5, as above)
     a knockout, if that creature hit the player who went out that turn
     minus its value, if it died that turn                (CREATURE_LOST, below)
 
@@ -102,9 +103,26 @@ DAMAGE = 0.01
 KNOCKOUT = 0.3
 
 
-def damage_weight(threat_rank: float) -> float:
-    """1.5 for damage to the biggest threat (rank 0.0), 0.5 for the smallest (rank 1.0)."""
-    return 1.5 - threat_rank
+# How much a point of damage counts, by the target's threat rank (0.0 = the
+# biggest threat among my opponents, 0.5 = the middle one, 1.0 = the smallest).
+# Two tables (Adam 2027-01-01, "attack the leader or the 2nd biggest threat,
+# save the weakest for last"):
+#   * I'm NOT leading: the top two are both good targets (1.5 and 1.35), the
+#     weakest is worth little (0.4). Two good targets instead of one, so the
+#     Boys don't just pile onto the single marked leader.
+#   * I AM leading (threat.i_lead): my biggest threat is the table's second-
+#     biggest, so it still pays most, but picking off weaker players is fine too.
+# Before 2027-01-01 it was 1.5 / 1.0 / 0.5 for everyone.
+DAMAGE_BY_RANK = {False: (1.5, 1.35, 0.4), True: (1.5, 1.0, 0.75)}
+
+
+def damage_weight(threat_rank: float, i_lead: bool = False) -> float:
+    """Damage multiplier for a target at this threat rank (see DAMAGE_BY_RANK)."""
+    top, middle, bottom = DAMAGE_BY_RANK[i_lead]
+    rank = min(1.0, max(0.0, threat_rank))
+    if rank <= 0.5:  # straight lines between the three points
+        return top + (middle - top) * rank / 0.5
+    return middle + (bottom - middle) * (rank - 0.5) / 0.5
 
 
 CARD_DRAWN = 0.01
